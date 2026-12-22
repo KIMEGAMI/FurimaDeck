@@ -1,0 +1,145 @@
+name: FurimaDeck one-time preservation and dependency metadata
+on:
+  push:
+    branches: [codex/free-beta-r2-20261222]
+    paths: ['.github/workflows/furimadeck-preserve-20261223.yml']
+permissions:
+  contents: read
+concurrency:
+  group: furimadeck-production-deploy
+  cancel-in-progress: false
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read official package metadata only
+        run: npm view postcss-selector-parser@6.1.6 version dist.integrity dist.tarball dependencies engines license --json --registry=https://registry.npmjs.org
+  preserve:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 8
+    steps:
+      - name: Preserve the existing FurimaDeck only using the deploy account
+        env:
+          DEPLOY_HOST: ${{ secrets.FURIMADECK_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.FURIMADECK_DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.FURIMADECK_DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN: ${{ secrets.FURIMADECK_DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.FURIMADECK_DEPLOY_PATH }}
+          DEPLOY_PORT: ${{ vars.FURIMADECK_DEPLOY_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DEPLOY_PATH" = /var/www/furimadeck
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_KEY" && test -n "$DEPLOY_KNOWN"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          d="$(mktemp -d)"
+          trap 'rm -f -- "$d/key" "$d/known"; rmdir -- "$d"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$d/key"
+          printf '%s\n' "$DEPLOY_KNOWN" > "$d/known"
+          unset DEPLOY_KEY DEPLOY_KNOWN
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known" -o ConnectTimeout=10 -i "$d/key" -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $GITHUB_RUN_ID" 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          stage=target
+          creds=''
+          trap 'rc=$?; if [[ -n "$creds" ]]; then rm -f -- "$creds"; fi; if ((rc)); then printf "BACKUP_FAILED_STAGE=%s\n" "$stage"; fi' EXIT
+          root=/var/www/furimadeck
+          expected=320758d082bc1552dfc6a8743dc831f74752b894
+          [[ "$1" =~ ^[0-9]+$ && "$EUID" != 0 ]]
+          cd "$root"
+          [[ "$(pwd -P)" == "$root" && -f .env && ! -L .env ]]
+          export GIT_OPTIONAL_LOCKS=0
+          [[ "$(git branch --show-current)" == main && -z "$(git status --porcelain)" && "$(git rev-parse HEAD)" == "$expected" ]]
+          echo TARGET_OK
+          stage=private_destination
+          home="$(getent passwd "$EUID" | cut -d: -f6)"
+          [[ "$home" == /home/* && "$home" != /home/ && "$home" == "$HOME" && -d "$home" && ! -L "$home" && "$(realpath -e "$home")" == "$home" ]]
+          [[ "$(stat -c '%u' "$home")" == "$EUID" ]]
+          mode="$(stat -c '%a' "$home")"; (( (8#$mode & 022) == 0 ))
+          base="$home/.furimadeck-cd-backups"
+          if [[ ! -e "$base" && ! -L "$base" ]]; then mkdir -m 700 -- "$base"; fi
+          [[ -d "$base" && ! -L "$base" && "$(realpath -e "$base")" == "$base" && "$(stat -c '%u:%a' "$base")" == "$EUID:700" ]]
+          work="$base/cd-$1"
+          mkdir -m 700 -- "$work"
+          [[ "$(stat -c '%u:%a' "$work")" == "$EUID:700" ]]
+          echo PRIVATE_BACKUP_PATH_OK
+          stage=database_target
+          test -x /usr/bin/php && test -x /usr/bin/mariadb-dump
+          creds="$work/.client.cnf"
+          /usr/bin/php -d display_errors=0 -d log_errors=0 -f /dev/stdin > "$creds" <<'PHP'
+          <?php
+          declare(strict_types=1);
+          error_reporting(0);
+          try {
+              $root='/var/www/furimadeck';
+              require $root.'/vendor/autoload.php';
+              $env=Dotenv\Dotenv::createArrayBacked($root)->load();
+              $host=$env['FURIMADECK_DB_HOST']??'127.0.0.1';
+              $port=$env['FURIMADECK_DB_PORT']??'3306';
+              $db=$env['FURIMADECK_DB_DATABASE']??'furimadeck';
+              $user=$env['FURIMADECK_DB_USERNAME']??'';
+              $pass=$env['FURIMADECK_DB_PASSWORD']??'';
+              if (($env['DB_CONNECTION']??'')!=='furimadeck' ||
+                  !in_array($env['FURIMADECK_DB_DRIVER']??'mysql',['mysql','mariadb'],true) ||
+                  !in_array($host,['localhost','127.0.0.1'],true) || !ctype_digit($port) ||
+                  (int)$port<1 || (int)$port>65535 || $db!=='furimadeck' ||
+                  ($env['FURIMADECK_DB_URL']??'')!=='' || ($env['FURIMADECK_DB_SOCKET']??'')!=='' || $user==='') throw new RuntimeException();
+              foreach (['FURIMADECK_R2_BUCKET','PRODUCT_IMAGES_BUCKET','AWS_BUCKET'] as $k) if (!empty($env[$k])) throw new RuntimeException();
+              if (!in_array($env['FILESYSTEM_DISK']??'local',['local','public'],true)) throw new RuntimeException();
+              $pdo=new PDO('mysql:host='.$host.';port='.$port.';dbname=furimadeck;charset=utf8mb4',$user,$pass,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_TIMEOUT=>5]);
+              $pdo->exec('SET TRANSACTION READ ONLY'); $pdo->beginTransaction();
+              if ($pdo->query('SELECT DATABASE()')->fetchColumn()!=='furimadeck' ||
+                  (int)$pdo->query('SELECT COUNT(*) FROM product_images')->fetchColumn()!==0 ||
+                  (int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='furimadeck' AND TABLE_TYPE='BASE TABLE' AND ENGINE!='InnoDB'")->fetchColumn()!==0) throw new RuntimeException();
+              $pdo->rollBack();
+              $quote=static function(string $s): string {
+                  if (str_contains($s,"\0")) throw new RuntimeException();
+                  return '"'.strtr($s,["\\"=>"\\\\","\""=>"\\\"","\r"=>"\\r","\n"=>"\\n","\t"=>"\\t","\b"=>"\\b"]).'"';
+              };
+              echo "[client]\n"."host=".$quote($host)."\nport=".$port."\nuser=".$quote($user)."\npassword=".$quote($pass)."\n";
+          } catch(Throwable) { exit(1); }
+          PHP
+          [[ -s "$creds" && "$(stat -c '%a' "$creds")" == 600 ]]
+          echo DB_TARGET_AND_IMAGE_POLICY_OK
+          stage=configuration_copy
+          envhash="$(sha256sum -- .env | cut -d' ' -f1)"
+          cp --no-clobber -- .env "$work/app.env"
+          [[ "$(sha256sum -- "$work/app.env" | cut -d' ' -f1)" == "$envhash" && "$(stat -c '%a' "$work/app.env")" == 600 ]]
+          stage=database_dump
+          /usr/bin/mariadb-dump --defaults-file="$creds" --single-transaction --quick --skip-lock-tables --skip-add-locks --no-tablespaces --skip-dump-date furimadeck > "$work/database.sql" 2>/dev/null
+          [[ -s "$work/database.sql" ]]
+          grep -q '^CREATE TABLE' "$work/database.sql"
+          echo DB_DUMP_OK
+          stage=local_storage
+          paths=()
+          for x in storage/app/private storage/app/public; do
+              if [[ -e "$x" || -L "$x" ]]; then
+                  [[ -d "$x" && ! -L "$x" && "$(realpath -e "$x")" == "$root/$x" ]]
+                  [[ -z "$(find "$x" -type l -print -quit)" ]]
+                  paths+=("$x")
+              fi
+          done
+          if (( ${#paths[@]} )); then
+              tar -cf "$work/storage.tar" -- "${paths[@]}"
+          else
+              tar -cf "$work/storage.tar" --files-from /dev/null
+          fi
+          tar -tf "$work/storage.tar" >/dev/null
+          echo STORAGE_ARCHIVE_OK
+          stage=post_backup_image_check
+          test -x /usr/bin/mariadb
+          [[ "$(/usr/bin/mariadb --defaults-file="$creds" --batch --skip-column-names furimadeck --execute='SELECT COUNT(*) FROM product_images' 2>/dev/null)" == 0 ]]
+          stage=metadata
+          [[ "$(sha256sum -- .env | cut -d' ' -f1)" == "$envhash" && "$(git rev-parse HEAD)" == "$expected" ]]
+          printf '%s\n' "$expected" > "$work/source-sha"
+          printf '%s\n' "furimadeck" > "$work/database-name"
+          printf '%s\n' "local storage archive; no external bucket or image rows at start" > "$work/image-policy"
+          rm -f -- "$creds"; creds=''
+          (cd "$work"; sha256sum app.env database.sql storage.tar source-sha database-name image-policy > SHA256SUMS; sha256sum -c SHA256SUMS >/dev/null)
+          [[ "$(stat -c '%u:%a' "$work")" == "$EUID:700" ]]
+          echo BACKUP_CHECKSUMS_OK
+          printf 'BACKUP_REFERENCE=cd-%s\n' "$1"
+          echo BACKUP_COMPLETE
+          REMOTE
