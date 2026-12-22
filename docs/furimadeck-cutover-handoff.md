@@ -101,3 +101,14 @@ dry-run の結果を確認後にだけ `--apply` を検討する。公開 URL �
 - FurimaDeck Webhook の署名失敗、重複 event、5xx を監視する。
 - 認証失敗、画像アクセス拒否、DB 接続失敗を PII を含めずに監視する。
 - 旧 FURUPRO を廃止する決定が出るまで、旧 URL・DB・Webhook・OAuth callback を削除しない。
+
+## 既存 FurimaDeck を無料βへ切り替える CD（2026-12-22）
+
+この工程では有料版向けの Stripe 設定手順を適用しない。従来の有料版の検査はコードに維持する。実運用中の DB、画像、既存契約の保全を優先し、ユーザーによる明示承認前に本番を変更しない。
+
+1. 検証ブランチの CI・Security・CD rehearsal を同じコミットで全て合格させる。CD rehearsal は合成データでの確認のみであり、本番配備や実メール送信の証拠ではない。
+2. GitHub Actions の Deploy FurimaDeck は workflow_dispatch のみ。まず operation=preflight を選ぶ。検証ブランチからも read-only preflight のみ起動できる。production environment の保護を弱めず、対象の DB 名を確認する。SSH のホスト鍵検証を有効にし、サーバー上の .env は表示しない。Git の現行 SHA と既存契約保護対象件数、β設定の状態だけを報告する。対象 DB が異なる、または保護対象契約（履歴上の Stripe subscription ID も含む）が1件でもある場合は停止し、契約の整理を自動で行わない。
+3. 既存 DB、画像（R2 またはローカル）、現在のコード SHA、.env の保全・復元手順を確認し、人が承認したバックアップ参照を確定する。既存画像やデータは削除しない。バックアップ参照は単なる識別情報であり、存在・復元可能性の人による確認が別途必要。
+4. 本番の設定更新は別承認。メンテナンス中、サーバー側で .env の復元可能な保全を行った後に FURIMADECK_FREE_BETA_ENABLED=true とし、Stripe の4設定を空にする。値や秘密鍵を GitHub やチャットへコピーしない。DB、APP_KEY、既存画像ストレージ、認証・メール設定を維持する。メールの実配信は別途テスト用宛先で確認する。準備済みの状態を preflight で確認する。
+5. main への反映と実配備は別の承認。main の正確な SHA で CI/Security の push run が成功していることを確認し、operation=deploy、確認済み DB 名、preflight の現行本番 SHA、確認済みバックアップ参照を指定する。main 以外から deploy は起動できない。production environment の承認保護を保持する。配備前にメンテナンスと専用 queue/scheduler 停止、read-only 契約ガードを再確認し、fast-forward、固定依存の生成、migration、seed、切替検査、cache、Apache reload、HTTPS /up 200、専用サービス再開を実施する。
+6. 失敗した場合は自動で旧 DB を上書きせず、メンテナンスを維持して保全済みの復元点から判断する。DB、画像、.env とコード SHA の組み合わせを復元するかは人が判断する。配備成功と無料βの一般公開、実メール・R2 の受け入れは別判定とする。
