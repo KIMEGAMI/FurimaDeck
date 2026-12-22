@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Listing;
 use App\Models\Marketplace;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleReturnAdjustment;
 use App\Services\AuditLogger;
@@ -44,7 +45,7 @@ class FurimaDeckSaleController extends Controller
             'product_id' => ['required', Rule::exists('products', 'id')->where('user_id', $request->user()->id)],
             'listing_id' => ['required', Rule::exists('listings', 'id')->where('user_id', $request->user()->id)],
             'quantity' => config('furimadeck_beta.free_beta_enabled', false)
-                ? ['required', 'integer', 'size:'.\App\Models\Product::UNITS_PER_PRODUCT_ID]
+                ? ['required', 'integer', 'size:'.Product::UNITS_PER_PRODUCT_ID]
                 : ['required', 'integer', 'min:1'],
             'sold_price' => ['required', 'integer', 'min:0', ...(
                 config('furimadeck_beta.free_beta_enabled', false) ? ['max:'.Sale::MAX_DATABASE_UNSIGNED_INTEGER] : []

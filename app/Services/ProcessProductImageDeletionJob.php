@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use RuntimeException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use RuntimeException;
 
 class ProcessProductImageDeletionJob implements ShouldQueue
 {
@@ -19,9 +19,7 @@ class ProcessProductImageDeletionJob implements ShouldQueue
     public int $tries = 3;
 
     /** @param array<int, int> $outboxIds */
-    public function __construct(public array $outboxIds)
-    {
-    }
+    public function __construct(public array $outboxIds) {}
 
     /** @return array<int, int> */
     public function backoff(): array

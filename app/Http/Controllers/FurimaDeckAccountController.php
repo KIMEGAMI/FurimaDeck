@@ -306,5 +306,4 @@ class FurimaDeckAccountController extends Controller
     }
 
     /** @param Collection<int, ProductImage> $images */
-
 }

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ProductImage;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -79,6 +80,7 @@ class ProductImageDeletionRecoveryManifest
             foreach ($lines as $index => $line) {
                 if ($index >= self::MAX_BATCH_SIZE) {
                     $remaining[] = $line;
+
                     continue;
                 }
 
@@ -87,6 +89,7 @@ class ProductImageDeletionRecoveryManifest
                 if ($record === null) {
                     $remaining[] = $line;
                     $pending++;
+
                     continue;
                 }
 
@@ -94,6 +97,7 @@ class ProductImageDeletionRecoveryManifest
                     if (! Storage::disk($record['disk'])->delete([$record['object_key']])) {
                         $remaining[] = $line;
                         $pending++;
+
                         continue;
                     }
                     $deleted++;
@@ -256,7 +260,7 @@ class ProductImageDeletionRecoveryManifest
         }
     }
 
-    private function privateDisk(): \Illuminate\Contracts\Filesystem\Filesystem
+    private function privateDisk(): Filesystem
     {
         return app('filesystem')->disk(ProductImage::PRIVATE_STORAGE_DISK);
     }

@@ -7,9 +7,9 @@ use App\Models\Product;
 use App\Models\ProductInventoryEvent;
 use App\Models\Sale;
 use App\Models\SaleReturnAdjustment;
-use InvalidArgumentException;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use RuntimeException;
 
 class SaleLifecycleService
@@ -302,10 +302,12 @@ class SaleLifecycleService
             if (DB::getDefaultConnection() !== 'furimadeck') {
                 throw new RuntimeException('無料βの在庫接続設定を確認してください。');
             }
+
             return $this->returnSaleForFreeBeta($user, $sale, $reason, $refundAmount, $returnShippingFee, [
                 'item_disposition' => $restock ? SaleReturnAdjustment::DISPOSITION_RESALEABLE : SaleReturnAdjustment::DISPOSITION_PENDING,
             ]);
         }
+
         return DB::transaction(function () use ($user, $sale, $reason, $refundAmount, $returnShippingFee, $restock): Sale {
             $lockedSale = Sale::query()->whereKey($sale->id)->where('user_id', $user->id)->lockForUpdate()->firstOrFail();
             if (in_array($lockedSale->status, ['cancelled', 'returned'], true)) {

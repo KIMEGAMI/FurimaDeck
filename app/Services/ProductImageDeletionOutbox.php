@@ -137,6 +137,7 @@ class ProductImageDeletionOutbox
                     'object_count' => count($paths),
                 ]);
                 $failedPathsByDisk[$disk] = array_values(array_filter($paths, 'is_string'));
+
                 continue;
             }
 
@@ -218,18 +219,21 @@ class ProductImageDeletionOutbox
                 if (! $this->isDiskAllowedForCurrentEnvironment((string) $item->disk)) {
                     $this->retainForRetry((int) $item->id, 'StorageDiskNotAllowedInEnvironment');
                     $failed++;
+
                     continue;
                 }
 
                 if (! $this->isSafeOutboxObjectKey((string) $item->disk, (string) $item->object_key)) {
                     $this->retainForRetry((int) $item->id, 'UnsafeObjectKey');
                     $failed++;
+
                     continue;
                 }
 
                 if (! Storage::disk((string) $item->disk)->delete([(string) $item->object_key])) {
                     $this->retainForRetry((int) $item->id, 'FilesystemDeleteReturnedFalse');
                     $failed++;
+
                     continue;
                 }
                 $connection->table(self::TABLE)->where('id', $item->id)->update([

@@ -4,9 +4,9 @@ use App\Models\AuctionItem;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('furimadeck:process-product-image-deletions')->everyMinute()->withoutOverlapping();
 

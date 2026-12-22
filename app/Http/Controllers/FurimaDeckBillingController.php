@@ -41,7 +41,6 @@ class FurimaDeckBillingController extends Controller
             return $this->backWithError('このアカウントは決済不要でPremium機能を利用できます。');
         }
 
-
         $request->validate(['billing_terms_confirmed' => ['accepted']]);
         if ($user->hasActiveSubscription()) {
             return $this->backWithError('すでにPremium契約が有効です。');

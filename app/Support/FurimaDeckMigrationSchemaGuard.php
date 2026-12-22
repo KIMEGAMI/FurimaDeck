@@ -124,7 +124,6 @@ final class FurimaDeckMigrationSchemaGuard
         throw new RuntimeException('FurimaDeck index could not be verified after creation: '.$table.'.'.$name);
     }
 
-
     private static function isMariaDbJsonAlias(Builder $schema, string $table, string $column): bool
     {
         if (! in_array($schema->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
@@ -158,6 +157,7 @@ final class FurimaDeckMigrationSchemaGuard
 
         return false;
     }
+
     public static function ensureForeignKey(
         string $table,
         string $column,

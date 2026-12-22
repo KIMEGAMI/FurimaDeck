@@ -128,6 +128,7 @@ class FurimaDeckAnalyticsService
             ->groupBy(fn (Sale $sale): int => $sale->sold_at->month);
 
         $returnProfit = $this->betaReturnProfitByPeriod($user, CarbonImmutable::create($year, 1, 1)->startOfYear(), CarbonImmutable::create($year, 1, 1)->addYear()->startOfYear(), 'n');
+
         return collect(range(1, 12))->map(function (int $month) use ($sales, $returnProfit): array {
             /** @var Collection<int, Sale> $rows */
             $rows = $sales->get($month, collect());
@@ -160,6 +161,7 @@ class FurimaDeckAnalyticsService
             ->groupBy(fn (Sale $sale): string => $sale->sold_at->format('Y-m'));
 
         $returnProfit = $this->betaReturnProfitByPeriod($user, $firstMonth, $afterLastMonth, 'Y-m');
+
         return collect(range(0, self::ROLLING_MONTH_COUNT - 1))->map(function (int $offset) use ($firstMonth, $salesByMonth, $returnProfit): array {
             $date = $firstMonth->addMonths($offset);
             /** @var Collection<int, Sale> $rows */
@@ -272,6 +274,7 @@ class FurimaDeckAnalyticsService
 
         return $amounts;
     }
+
     private function salesQuery(User $user)
     {
         return $user->sales()->whereNotIn('status', self::EXCLUDED_SALE_STATUSES);

@@ -8,15 +8,16 @@ use App\Models\Marketplace;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductImage;
+use App\Models\ProductInventoryEvent;
 use App\Models\Sale;
 use App\Services\AuditLogger;
 use App\Services\FurimaDeckEntitlements;
 use App\Services\MarketplaceFeeService;
-use App\Services\ProductInventoryEventService;
 use App\Services\ProductImageDeletionOutbox;
 use App\Services\ProductImageDeletionRecoveryManifest;
 use App\Services\ProductImageProcessor;
 use App\Services\ProductImageStorageException;
+use App\Services\ProductInventoryEventService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,13 +27,14 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class ProductController extends Controller
 {
     private const PRODUCT_DELETE_BLOCKED_MESSAGE = '出品、販売、会計または補填配賦の履歴がある商品は削除できません。履歴を保護するため、在庫状態を変更してください。';
+
     public function index(Request $request): View
     {
         $filters = $request->validate([
@@ -382,7 +384,7 @@ class ProductController extends Controller
                 'required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxImageSize,
                 function ($attribute, $value, $fail) use ($freeBetaEnabled, $maxImageBytes): void {
                     if ($freeBetaEnabled
-                        && $value instanceof \Symfony\Component\HttpFoundation\File\UploadedFile
+                        && $value instanceof UploadedFile
                         && $value->getSize() > $maxImageBytes) {
                         $fail('画像1枚の容量は上限を超えています。');
                     }
@@ -481,7 +483,7 @@ class ProductController extends Controller
     private function hasProtectedProductHistory(Product $product): bool
     {
         if (config('furimadeck_beta.free_beta_enabled', false)
-            && \App\Models\ProductInventoryEvent::query()->where('product_id', $product->id)->where('user_id', $product->user_id)->exists()) {
+            && ProductInventoryEvent::query()->where('product_id', $product->id)->where('user_id', $product->user_id)->exists()) {
             return true;
         }
 

@@ -20,7 +20,9 @@ class Sale extends Model
     public const VALID_SOLD_STATUSES = ['awaiting_shipment', 'shipped', 'completed'];
 
     public const MAX_DATABASE_UNSIGNED_INTEGER = 4_294_967_295;
+
     public const MIN_DATABASE_SIGNED_INTEGER = -2_147_483_648;
+
     public const MAX_DATABASE_SIGNED_INTEGER = 2_147_483_647;
 
     public const VALID_SALES_STATUSES = ['pending', 'awaiting_shipment', 'shipped', 'completed'];

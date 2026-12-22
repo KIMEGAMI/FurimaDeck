@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\Sale;
-use RuntimeException;
 use InvalidArgumentException;
+use RuntimeException;
 
 class ListingProfitEstimator
 {
@@ -44,6 +44,7 @@ class ListingProfitEstimator
 
         return $basisPoints;
     }
+
     public function estimateForFreeBeta(int $listingPrice, string $feeRate): array
     {
         if ($listingPrice < 0) {

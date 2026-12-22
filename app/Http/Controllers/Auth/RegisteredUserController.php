@@ -21,6 +21,7 @@ class RegisteredUserController extends Controller
     public function create(): View
     {
         $this->ensureBetaRegistrationMailConfigured();
+
         return view('auth.register');
     }
 

@@ -174,6 +174,7 @@ class ListingController extends Controller
     {
         abort_unless($listing->user_id === $request->user()->id, 404);
     }
+
     private function freeBetaFormData(Request $request, ?Listing $listing = null): array
     {
         $marketplaces = Marketplace::query()->where('is_active', true)->orderBy('name')->get();
