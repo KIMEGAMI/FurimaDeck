@@ -41,7 +41,10 @@ class CheckFurimaDeckCutover extends Command
         $featureFlagsReady = $this->checkFeatureFlags();
         $ready = $mailReady && $ready;
         $ready = $featureFlagsReady && $ready;
-        $ready = $this->checkBillingSettings($environmentReady && $googleOAuthReady && $featureFlagsReady) && $ready;
+        $billingReady = (bool) config('furimadeck_beta.free_beta_enabled')
+            ? $this->checkFreeBetaBillingSettings()
+            : $this->checkBillingSettings($environmentReady && $googleOAuthReady && $featureFlagsReady);
+        $ready = $billingReady && $ready;
         $ready = $this->checkSchema() && $ready;
 
         if ($ready) {
@@ -151,6 +154,20 @@ class CheckFurimaDeckCutover extends Command
         }
 
         return true;
+    }
+
+    private function checkFreeBetaBillingSettings(): bool
+    {
+        $ready = true;
+
+        foreach (['stripe_secret', 'stripe_webhook_secret', 'stripe_price_id', 'stripe_portal_configuration_id'] as $setting) {
+            if (filled(config('furimadeck.billing.'.$setting))) {
+                $this->error('NG: 無料βの専用環境ではFurimaDeckの'.$setting.'を設定しないでください。');
+                $ready = false;
+            }
+        }
+
+        return $ready;
     }
 
     private function checkBillingSettings(bool $validateStripePrice): bool
