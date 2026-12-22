@@ -1,3 +1,1006 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@media (max-width: 639px) {
+    :root {
+    --color-fd-primary: #334155;
+    --color-fd-accent: #047857;
+    --color-fd-canvas: #f8fafc;
+    --color-fd-surface: #ffffff;
+    --color-fd-ink: #0f172a;
+    --color-fd-muted: #475569;
+    --color-fd-border: #e2e8f0;
+    --color-fd-input-border: #cbd5e1;
+    --color-fd-info: #155e75;
+    --color-fd-success: #065f46;
+    --color-fd-warning: #92400e;
+    --color-fd-danger: #b91c1c;
+    --color-fd-violet: #5b21b6;
+    --color-fd-info-surface: #ecfeff;
+    --color-fd-success-surface: #ecfdf5;
+    --color-fd-warning-surface: #fffbeb;
+    --color-fd-danger-surface: #fef2f2;
+    --color-fd-violet-surface: #f5f3ff;
+    --color-fd-grid: rgb(148 163 184 / 0.28);
+    }
+}
+
+@layer base {
+    @media (max-width: 639px) {
+        button:not(:disabled),
+        [role="button"]:not(:disabled) {
+            cursor: pointer;
+        }
+    }
+
+    @media (max-width: 639px) {
+        *,
+        ::after,
+        ::before,
+        ::backdrop,
+        ::file-selector-button {
+            border-color: var(--color-fd-border, currentColor);
+        }
+
+        input::placeholder,
+        textarea::placeholder {
+            color: var(--color-fd-muted);
+        }
+
+        html {
+            scroll-behavior: smooth;
+            scroll-padding-top: 5rem;
+        }
+
+        body {
+            color: var(--color-fd-ink);
+            font-family: Inter, "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+            font-size: 1rem;
+            line-height: 1.6;
+            text-rendering: optimizeLegibility;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :where(button, input, select, textarea, a, summary):focus-visible {
+            outline: 3px solid var(--color-fd-accent);
+            outline-offset: 2px;
+        }
+
+        :where(button, input[type="submit"], input[type="button"], [role="button"]) {
+            min-height: 2.75rem;
+        }
+
+        :where(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]), select, textarea) {
+            max-width: 100%;
+            border-color: var(--color-fd-input-border);
+            border-radius: 0.75rem;
+            color: var(--color-fd-ink);
+        }
+
+        :where(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]), select) {
+            min-height: 2.75rem;
+        }
+
+        textarea {
+            min-height: 7rem;
+        }
+
+        img,
+        video,
+        canvas,
+        svg {
+            max-width: 100%;
+        }
+
+        a,
+        button,
+        input,
+        select,
+        textarea {
+            transition-duration: 160ms;
+            transition-timing-function: ease-out;
+        }
+    }
+}
+
+@layer components {
+    @media (max-width: 639px) {
+        .fd-surface {
+            border: 1px solid var(--color-fd-border);
+            border-radius: 1rem;
+            background-color: var(--color-fd-surface);
+            color: var(--color-fd-ink);
+        }
+
+        .fd-eyebrow {
+            color: var(--color-fd-accent);
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            line-height: 1.4;
+        }
+    }
+
+    @media (max-width: 639px) {
+        .furimadeck-app-navigation a,
+        .furimadeck-app-navigation summary,
+        .fd-public-nav a,
+        .fd-footer-nav a {
+            min-height: 2.75rem;
+        }
+
+        .fd-public-nav a,
+        .fd-footer-nav a {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 0.5rem;
+        }
+    }
+}
+
+@media (max-width: 639px) {
+    :where(input, select, textarea) {
+        font-size: 1rem;
+    }
+
+    .furimadeck-app-shell main div:has(> table) {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .furimadeck-app-shell main div:has(> table) > table {
+        width: max-content;
+        min-width: 100%;
+    }
+}
+
+@media (max-width: 639px) {
+    .furimadeck-mobile-menu {
+        max-height: calc(100dvh - 4rem);
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+}
+
+@media (max-width: 63.99rem) and (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Shared FurimaDeck surfaces and controls. */
+:root {
+    --color-fd-brand: #0abab5;
+    --color-fd-brand-strong: #006861;
+    --color-fd-brand-ink: #103b39;
+    --color-fd-primary: #163e40;
+    --color-fd-accent: #006861;
+    --color-fd-canvas: #f2f8f7;
+    --color-fd-surface: #ffffff;
+    --color-fd-surface-tint: #e3f5f2;
+    --color-fd-ink: #142b30;
+    --color-fd-muted: #425d62;
+    --color-fd-border: #cddfdd;
+    --color-fd-input-border: #718d89;
+    --color-fd-info: #006861;
+    --color-fd-success: #176340;
+    --color-fd-warning: #80500d;
+    --color-fd-danger: #a5263a;
+    --color-fd-violet: #60449a;
+    --color-fd-info-surface: #e3f5f2;
+    --color-fd-success-surface: #e8f5ed;
+    --color-fd-warning-surface: #fff4dc;
+    --color-fd-danger-surface: #fcebee;
+    --color-fd-violet-surface: #f1ecfb;
+    --color-fd-grid: #cddfdd;
+    --color-fd-chart-sales: #087d78;
+    --color-fd-chart-sales-fill: rgb(10 186 181 / 0.52);
+    --color-fd-chart-profit: #4268a4;
+    --color-fd-chart-profit-fill: rgb(66 104 164 / 0.42);
+    --color-fd-hover: #52d2cc;
+    --fd-nav-width: 16rem;
+    --fd-radius: 0.875rem;
+    --fd-shadow: 0 2px 6px rgb(20 43 48 / 0.06);
+    --fd-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+    accent-color: var(--color-fd-brand-strong);
+    scrollbar-color: var(--color-fd-input-border) var(--color-fd-canvas);
+}
+
+body {
+    font-family: var(--fd-font);
+    color: var(--color-fd-ink);
+    text-rendering: optimizeLegibility;
+}
+
+::selection {
+    color: var(--color-fd-brand-ink);
+    background: var(--color-fd-brand);
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 3px solid var(--color-fd-brand-strong);
+    outline-offset: 3px;
+}
+
+.fd-app-body,
+.fd-guest-body,
+.fd-public-shell {
+    background: var(--color-fd-canvas);
+}
+
+.fd-skip-link {
+    position: fixed;
+    z-index: 100;
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--fd-radius);
+    color: var(--color-fd-surface);
+    background: var(--color-fd-brand-strong);
+    transform: translateY(-160%);
+}
+
+.fd-skip-link:focus {
+    transform: translateY(0);
+}
+
+.fd-app-frame {
+    min-height: 100dvh;
+    background: var(--color-fd-canvas);
+}
+
+.fd-workspace,
+.fd-main {
+    min-width: 0;
+}
+
+.fd-navigation {
+    position: relative;
+    z-index: 30;
+    color: var(--color-fd-ink);
+    background: var(--color-fd-surface);
+    border-bottom: 1px solid var(--color-fd-border);
+}
+
+.fd-nav-brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 4.25rem;
+    padding: 0.75rem 1rem;
+}
+
+.fd-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    color: var(--color-fd-ink);
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 1.2;
+}
+
+.fd-brand-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: none;
+    border-radius: 0.75rem;
+    color: var(--color-fd-brand-ink);
+    background: var(--color-fd-brand);
+}
+
+.fd-brand-mark svg {
+    width: 1.85rem;
+    height: 1.85rem;
+}
+
+.fd-menu-toggle,
+.fd-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: 0.65rem;
+    color: var(--color-fd-brand-strong);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.fd-menu-toggle {
+    border: 1px solid var(--color-fd-border);
+    background: var(--color-fd-surface-tint);
+}
+
+.fd-menu-toggle svg,
+.fd-nav-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+}
+
+.fd-nav-content {
+    display: none;
+    max-height: calc(100dvh - 4.25rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.fd-nav-open .fd-nav-content {
+    display: block;
+}
+
+.fd-nav-groups,
+.fd-nav-bottom {
+    padding: 0.75rem;
+}
+
+.fd-nav-group + .fd-nav-group {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-fd-border);
+}
+
+.fd-nav-group-label {
+    padding: 0 0.7rem 0.35rem;
+    color: var(--color-fd-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+}
+
+.fd-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 2.6rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.65rem;
+    color: var(--color-fd-muted);
+    font-size: 0.9rem;
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+.fd-nav-link:hover,
+.fd-logout:hover {
+    color: var(--color-fd-brand-strong);
+    background: var(--color-fd-surface-tint);
+}
+
+.fd-nav-link.is-active {
+    color: var(--color-fd-brand-ink);
+    background: var(--color-fd-brand);
+    font-weight: 800;
+}
+
+.fd-nav-bottom {
+    border-top: 1px solid var(--color-fd-border);
+}
+
+.fd-nav-user {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.fd-user-indicator {
+    width: 0.65rem;
+    height: 0.65rem;
+    flex: none;
+    border-radius: 50%;
+    background: var(--color-fd-brand);
+}
+
+.fd-user-name {
+    overflow-wrap: anywhere;
+}
+
+.fd-nav-pwa {
+    margin-bottom: 0.5rem;
+}
+
+.fd-page-heading {
+    background: var(--color-fd-surface);
+    border-bottom: 1px solid var(--color-fd-border);
+}
+
+.fd-page-heading-inner {
+    max-width: 96rem;
+    margin-inline: auto;
+    padding: 1.2rem clamp(1rem, 3vw, 2.25rem);
+}
+
+.fd-page-heading :where(h1, h2) {
+    color: var(--color-fd-ink) !important;
+    font-size: clamp(1.3rem, 2vw, 1.7rem);
+    line-height: 1.35;
+    letter-spacing: -0.025em;
+}
+
+.fd-page-heading :where(p) {
+    color: var(--color-fd-muted) !important;
+}
+
+.furimadeck-app-shell .furimadeck-management-background {
+    background: var(--color-fd-canvas) !important;
+    background-attachment: scroll !important;
+}
+
+/* Existing dark panels share the same light surface as the rest of the workspace. */
+.furimadeck-app-shell .fd-main :where([class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-black/"], [class*=" bg-black/"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) {
+    background-color: var(--color-fd-surface);
+    background-image: none;
+    backdrop-filter: none;
+}
+
+.furimadeck-app-shell .fd-main :where([class^="bg-white/"], [class*=" bg-white/"], [class^="bg-slate-800/"], [class*=" bg-slate-800/"]) {
+    background-color: var(--color-fd-surface-tint);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-white, .text-slate-50, .text-slate-100, .text-slate-200) {
+    color: var(--color-fd-ink);
+}
+
+/* Status labels retain their meaning on light surfaces. */
+.furimadeck-app-shell .fd-main :is(span, small):is(.bg-slate-600, .bg-slate-700, .bg-slate-800, .bg-gray-500, .bg-gray-900) {
+    color: var(--color-fd-ink);
+    background-color: var(--color-fd-canvas);
+    border: 1px solid var(--color-fd-border);
+}
+
+.furimadeck-app-shell .fd-main :is(span, small):is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-green-600) {
+    color: var(--color-fd-success);
+    background-color: var(--color-fd-success-surface);
+}
+
+.furimadeck-app-shell .fd-main :is(span, small):is(.bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-cyan-800, .bg-indigo-600) {
+    color: var(--color-fd-info);
+    background-color: var(--color-fd-info-surface);
+}
+
+.furimadeck-app-shell .fd-main :is(span, small):is(.bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-amber-800) {
+    color: var(--color-fd-warning);
+    background-color: var(--color-fd-warning-surface);
+}
+
+.furimadeck-app-shell .fd-main :is(span, small):is(.bg-red-500, .bg-red-600, .bg-red-700, .bg-red-800, .bg-red-900) {
+    color: var(--color-fd-danger);
+    background-color: var(--color-fd-danger-surface);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-slate-300, .text-slate-400, .text-slate-500) {
+    color: var(--color-fd-muted);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-cyan-50, .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-blue-400) {
+    color: var(--color-fd-info);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-lime-100, .text-lime-200, .text-lime-300) {
+    color: var(--color-fd-success);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-amber-100, .text-amber-200, .text-amber-300, .text-orange-100, .text-orange-200) {
+    color: var(--color-fd-warning);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-violet-50, .text-violet-100, .text-violet-200) {
+    color: var(--color-fd-violet);
+}
+
+.furimadeck-app-shell .fd-main :where(.text-red-200, .text-red-300, .text-red-400, .text-rose-100) {
+    color: var(--color-fd-danger);
+}
+
+.furimadeck-app-shell .fd-main :where(section, article, form, div).shadow,
+.furimadeck-app-shell .fd-main :where(section, article, form, div).shadow-lg,
+.furimadeck-app-shell .fd-main :where(section, article, form, div).shadow-xl,
+.furimadeck-app-shell .fd-main :where(section, article, form, div).shadow-2xl {
+    box-shadow: var(--fd-shadow);
+}
+
+.furimadeck-app-shell .fd-main :where(.rounded, .rounded-lg, .rounded-xl, .rounded-2xl) {
+    border-color: var(--color-fd-border);
+}
+
+.furimadeck-app-shell .fd-main :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), select, textarea) {
+    color: var(--color-fd-ink);
+    background-color: var(--color-fd-surface);
+    border-color: var(--color-fd-input-border);
+}
+
+.furimadeck-app-shell .fd-main :where(input, textarea)::placeholder {
+    color: var(--color-fd-muted);
+    opacity: 1;
+}
+
+.furimadeck-app-shell .fd-workspace :is(a, button, input[type="submit"], [role="button"]):is(
+    .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-cyan-400, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-cyan-800,
+    .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-green-600, .bg-indigo-600,
+    .bg-slate-800, .bg-slate-900, .bg-gray-900, .bg-teal-600, .bg-teal-700, .bg-lime-300
+) {
+    color: var(--color-fd-brand-ink) !important;
+    background-color: var(--color-fd-brand) !important;
+    border-color: var(--color-fd-brand) !important;
+    font-weight: 700;
+}
+
+.furimadeck-app-shell .fd-workspace :is(a, button, input[type="submit"], [role="button"]):is(
+    .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-cyan-400, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-cyan-800,
+    .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-green-600, .bg-indigo-600,
+    .bg-slate-800, .bg-slate-900, .bg-gray-900, .bg-teal-600, .bg-teal-700, .bg-lime-300
+):hover {
+    background-color: var(--color-fd-hover) !important;
+}
+
+.furimadeck-app-shell .fd-main :is(a, button, input[type="submit"], [role="button"]):is(.bg-red-600, .bg-red-700, .bg-red-800) {
+    color: var(--color-fd-surface) !important;
+    background-color: var(--color-fd-danger) !important;
+}
+
+.furimadeck-app-shell .fd-main :where(thead) {
+    color: var(--color-fd-brand-ink);
+    background-color: var(--color-fd-surface-tint);
+}
+
+.furimadeck-app-shell .fd-main :where(th, td) {
+    border-color: var(--color-fd-border);
+}
+
+.furimadeck-app-shell .fd-main :where(tbody tr):hover {
+    background-color: var(--color-fd-canvas);
+}
+
+.fd-work-queue {
+    margin-bottom: 1.25rem;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    border: 1px solid var(--color-fd-border);
+    border-radius: var(--fd-radius);
+    background: var(--color-fd-surface);
+    box-shadow: var(--fd-shadow);
+}
+
+.fd-dashboard-title {
+    margin-bottom: 1.1rem;
+    color: var(--color-fd-ink);
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.3;
+}
+
+.fd-dashboard-insights {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.fd-dashboard-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--color-fd-border);
+    border-radius: var(--fd-radius);
+    background: var(--color-fd-surface);
+    color: var(--color-fd-muted);
+    font-size: 0.875rem;
+}
+
+.fd-dashboard-notice h2 {
+    color: var(--color-fd-ink);
+    font-weight: 700;
+}
+
+.fd-dashboard-insights a[class*="bg-white/"] {
+    border: 1px solid var(--color-fd-input-border);
+    background: var(--color-fd-surface) !important;
+    color: var(--color-fd-brand-strong) !important;
+}
+
+.fd-dashboard-insights a[class*="bg-white/"]:hover {
+    background: var(--color-fd-brand) !important;
+    color: var(--color-fd-brand-ink) !important;
+}
+
+#furimadeck-dashboard details:not([open]) > .dashboard-mobile-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    cursor: pointer;
+}
+
+.furimadeck-app-shell .fd-main :where(div, section, article, aside, form):is(
+    .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-gray-900, .bg-emerald-950,
+    .bg-cyan-950, .bg-blue-950, .bg-rose-950, .bg-violet-950
+) {
+    background-color: var(--color-fd-surface);
+    background-image: none;
+}
+
+.furimadeck-app-shell .fd-main :where([class^="bg-cyan-400/"], [class*=" bg-cyan-400/"], [class^="bg-sky-400/"], [class*=" bg-sky-400/"]) {
+    background-color: var(--color-fd-info-surface);
+}
+
+.furimadeck-app-shell .fd-main :where([class^="bg-emerald-400/"], [class*=" bg-emerald-400/"]) {
+    background-color: var(--color-fd-success-surface);
+}
+
+.furimadeck-app-shell .fd-main :where([class^="bg-amber-400/"], [class*=" bg-amber-400/"], [class^="bg-orange-400/"], [class*=" bg-orange-400/"]) {
+    background-color: var(--color-fd-warning-surface);
+}
+
+.furimadeck-app-shell .fd-main :where([class^="bg-violet-400/"], [class*=" bg-violet-400/"]) {
+    background-color: var(--color-fd-violet-surface);
+}
+
+.fd-work-queue h2 {
+    margin-bottom: 0.75rem;
+    color: var(--color-fd-ink) !important;
+    font-size: 1.2rem;
+    font-weight: 800;
+}
+
+.fd-work-list {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.fd-work-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: 0.6rem;
+    color: var(--color-fd-brand-ink) !important;
+    background: var(--color-fd-surface-tint);
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.fd-work-link:hover {
+    background: var(--color-fd-brand);
+}
+
+.fd-work-destination {
+    display: block;
+    color: var(--color-fd-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.fd-work-link:hover .fd-work-destination {
+    color: var(--color-fd-brand-ink);
+}
+
+.fd-guest-panel {
+    width: min(100%, 30rem);
+    padding: clamp(1.25rem, 4vw, 2rem);
+    border: 1px solid var(--color-fd-border);
+    border-radius: 1.25rem;
+    color: var(--color-fd-ink);
+    background: var(--color-fd-surface);
+    box-shadow: var(--fd-shadow);
+}
+
+.fd-guest-intro {
+    margin-bottom: 1rem;
+    color: var(--color-fd-muted);
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+.fd-guest-layout {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    gap: 1.25rem;
+    min-height: 100dvh;
+    padding: clamp(1rem, 4vw, 3rem);
+}
+
+.fd-guest-brand {
+    width: min(100%, 30rem);
+    color: var(--color-fd-brand-ink);
+}
+
+.fd-guest-brand p {
+    margin-top: 1rem;
+    font-size: clamp(1rem, 2vw, 1.45rem);
+    font-weight: 700;
+    line-height: 1.65;
+}
+
+.fd-auth-body {
+    background: var(--color-fd-canvas);
+}
+
+.fd-auth-layout {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: clamp(1rem, 4vw, 3rem);
+}
+
+.fd-auth-card {
+    display: grid;
+    width: min(100%, 64rem);
+    overflow: hidden;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 1.25rem;
+    background: var(--color-fd-surface);
+    box-shadow: var(--fd-shadow);
+}
+
+.fd-auth-intro {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
+    color: var(--color-fd-brand-ink);
+    background: var(--color-fd-brand);
+}
+
+.fd-auth-intro .fd-brand-mark {
+    background: var(--color-fd-surface);
+}
+
+.fd-auth-intro-copy > p {
+    font-size: clamp(1.4rem, 3vw, 2.35rem);
+    font-weight: 800;
+    line-height: 1.45;
+    letter-spacing: -0.035em;
+}
+
+.fd-auth-intro-copy ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.fd-auth-intro-copy li {
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--color-fd-brand-ink);
+    border-radius: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.fd-auth-form-area {
+    display: grid;
+    align-items: center;
+    padding: clamp(1.25rem, 4vw, 3rem);
+}
+
+.fd-auth-form-area > div {
+    width: 100%;
+    max-width: 30rem;
+    margin-inline: auto;
+}
+
+.fd-auth-heading {
+    margin-bottom: 1.5rem;
+}
+
+.fd-auth-heading h1 {
+    color: var(--color-fd-ink);
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+    font-weight: 800;
+    line-height: 1.3;
+}
+
+.fd-auth-heading p {
+    margin-top: 0.5rem;
+    color: var(--color-fd-muted);
+}
+
+.fd-auth-form-area form :is(button[type="submit"]).bg-white {
+    color: var(--color-fd-brand-ink) !important;
+    background: var(--color-fd-brand) !important;
+    border-color: var(--color-fd-brand) !important;
+}
+
+.fd-auth-form-area :is(input:not([type="checkbox"]), select, textarea) {
+    color: var(--color-fd-ink);
+    border-color: var(--color-fd-input-border);
+}
+
+.fd-auth-form-area :is(input:not([type="checkbox"]), select, textarea):focus {
+    border-color: var(--color-fd-brand-strong);
+    outline: 2px solid var(--color-fd-brand-strong);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+.fd-auth-form-area a {
+    color: var(--color-fd-brand-strong);
+}
+
+.fd-auth-form-area a:hover {
+    color: var(--color-fd-brand-ink);
+}
+
+.fd-public-shell > header {
+    background: var(--color-fd-surface);
+    border-bottom: 1px solid var(--color-fd-border);
+}
+
+.fd-public-nav a:hover,
+.fd-footer-nav a:hover {
+    color: var(--color-fd-brand-strong);
+}
+
+.fd-public-shell {
+    color: var(--color-fd-ink);
+}
+
+.fd-public-shell :where(header, footer) {
+    border-color: var(--color-fd-border);
+}
+
+.fd-public-shell :where(.text-lime-200, .text-lime-300) {
+    color: var(--color-fd-brand-strong);
+}
+
+.fd-public-shell :is(a, button).bg-lime-300 {
+    color: var(--color-fd-brand-ink) !important;
+    background-color: var(--color-fd-brand) !important;
+}
+
+.fd-public-shell :is(a, button).bg-lime-300:hover {
+    background-color: #52d2cc !important;
+}
+
+.fd-home :where(header, footer, main > section) {
+    color: var(--color-fd-ink);
+    background-color: var(--color-fd-surface);
+    border-color: var(--color-fd-border);
+}
+
+.fd-home main > section:nth-child(even) {
+    background-color: var(--color-fd-canvas);
+}
+
+.fd-home :where(.text-white, .text-slate-200, .text-slate-300, .text-slate-400) {
+    color: var(--color-fd-ink);
+}
+
+.fd-public-shell :where([class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-slate-900"], [class*=" bg-slate-900"]) {
+    background-color: var(--color-fd-surface-tint);
+    background-image: none;
+}
+
+.fd-public-shell :where(.text-lime-100, .text-cyan-100, .text-cyan-200) {
+    color: var(--color-fd-brand-strong);
+}
+
+.fd-home :where(.bg-gradient-to-r.from-lime-300\/10) {
+    background-color: var(--color-fd-surface-tint);
+    background-image: none;
+}
+
+.fd-public-hero {
+    background: var(--color-fd-surface-tint);
+    color: var(--color-fd-ink);
+    border-bottom: 1px solid var(--color-fd-border);
+}
+
+.fd-public-secondary {
+    border: 1px solid var(--color-fd-brand-strong);
+    color: var(--color-fd-brand-strong);
+    background: var(--color-fd-surface);
+}
+
+.fd-public-secondary:hover {
+    color: var(--color-fd-brand-ink);
+    background: var(--color-fd-brand);
+}
+
+.fd-home main > section:first-child > img,
+.fd-home main > section:first-child > .absolute {
+    display: none;
+}
+
+.fd-home main > section:first-child > .grid {
+    min-height: auto;
+    padding-block: clamp(3rem, 7vw, 6rem);
+}
+
+.fd-home :where(article, figcaption) {
+    border-color: var(--color-fd-border);
+    background-color: var(--color-fd-surface-tint);
+    box-shadow: var(--fd-shadow);
+}
+
+@media (min-width: 64rem) {
+    .fd-auth-card {
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
+
+    .fd-app-frame {
+        display: grid;
+        grid-template-columns: var(--fd-nav-width) minmax(0, 1fr);
+        align-items: start;
+    }
+
+    .fd-navigation {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        border-right: 1px solid var(--color-fd-border);
+        border-bottom: 0;
+    }
+
+    .fd-nav-brand-row {
+        min-height: 4.75rem;
+        padding-inline: 1.25rem;
+        border-bottom: 1px solid var(--color-fd-border);
+    }
+
+    .fd-navigation .fd-nav-content {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        justify-content: space-between;
+        max-height: none;
+        min-height: 0;
+    }
+
+    .fd-menu-toggle {
+        display: none;
+    }
+}
+
+@media (min-width: 40rem) {
+    .fd-work-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :where(*, *::before, *::after) {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Keep the existing navigation controls readable on the dark navigation surface. */
+.furimadeck-app-navigation {
+    background-color: var(--color-fd-brand-ink);
+    border-bottom: 2px solid var(--color-fd-brand);
+}
+
+.furimadeck-app-navigation :where(a, summary, button):focus-visible {
+    outline: 2px solid var(--color-fd-brand);
+    outline-offset: 3px;
+}

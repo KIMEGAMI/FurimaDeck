@@ -10,9 +10,9 @@
         $freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false);
     @endphp
 
-    <div class="min-h-screen bg-slate-950/70 py-8 text-white" style="background-image: linear-gradient(rgba(2, 6, 23, 0.42), rgba(2, 6, 23, 0.76)), url('{{ asset('images/bg.png') }}'); background-attachment: fixed; background-position: center; background-size: cover;">
+    <div id="furimadeck-dashboard" class="min-h-screen py-8">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <h1 class="sr-only">FurimaDeck Dashboard</h1>
+            <h1 class="fd-dashboard-title">ダッシュボード</h1>
 
             <section class="grid gap-4 lg:grid-cols-12">
                 <article class="rounded-2xl border border-amber-300/80 bg-black/80 p-4 shadow-2xl backdrop-blur-md lg:col-span-4">

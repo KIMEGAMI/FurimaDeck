@@ -39,6 +39,36 @@ class FurimaDeckDashboardTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_free_beta_navigation_hides_billing_and_accounting_for_free_users(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+
+        $this->actingAs($user)->get(route('furimadeck-dashboard'))
+            ->assertOk()
+            ->assertSee(route('suppliers.index'), false)
+            ->assertDontSee(route('furimadeck-billing.index'), false)
+            ->assertDontSee(route('furimadeck-accounting.index'), false);
+
+        $this->actingAs($user)->get(route('furimadeck-account.edit'))
+            ->assertOk()
+            ->assertDontSee(route('furimadeck-billing.index'), false);
+    }
+
+    public function test_free_beta_preserves_billing_access_for_existing_subscribers(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create([
+            'email_verified_at' => now(),
+            'subscription_plan' => User::SUBSCRIPTION_ACTIVE,
+            'subscription_status' => 'active',
+        ]);
+
+        $this->actingAs($user)->get(route('furimadeck-dashboard'))
+            ->assertOk()
+            ->assertSee(route('furimadeck-billing.index'), false)
+            ->assertDontSee(route('furimadeck-accounting.index'), false);
+    }
     public function test_verified_user_can_view_their_dashboard_summary(): void
     {
         $user = User::factory()->create(['email_verified_at' => now()]);
