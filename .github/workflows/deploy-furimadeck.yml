@@ -265,7 +265,8 @@ jobs:
             echo "HTTPS health check failed; application returned to maintenance." >&2
             exit 1
           fi
-          if ! sudo systemctl restart furimadeck-queue.service furimadeck-scheduler.timer \
+          if ! sudo systemctl restart furimadeck-queue.service \
+            || ! sudo systemctl restart furimadeck-scheduler.timer \
             || ! sudo systemctl is-active --quiet furimadeck-queue.service \
             || ! sudo systemctl is-active --quiet furimadeck-scheduler.timer; then
             sudo -u www-data "$PHP_BIN" artisan down
