@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use RuntimeException;
 
 class FurimaDeckEntitlements
 {
@@ -11,6 +12,29 @@ class FurimaDeckEntitlements
         $limit = $this->productLimit($user);
 
         return $limit === null || $currentProductCount < $limit;
+    }
+
+    /**
+     * Serialize beta product creation with the same owner lock as the product form.
+     * Call inside the transaction that performs the writes.
+     */
+    public function ensureBetaProductCapacity(User $user, int $additional = 1): void
+    {
+        if (! config('furimadeck_beta.free_beta_enabled', false)) {
+            return;
+        }
+
+        $owner = $user->newQuery()->lockForUpdate()->findOrFail($user->id);
+        if ($additional === 0) {
+            return;
+        }
+
+        // A locking read sees the latest committed rows under MySQL repeatable read.
+        $count = $owner->products()->select('products.id')->lockForUpdate()->get()->count();
+        $limit = $this->productLimit($owner);
+        if ($limit !== null && $count + $additional > $limit) {
+            throw new RuntimeException('無料βの商品登録上限を超えています。取り込む商品数を確認してください。');
+        }
     }
 
     public function productLimit(User $user): ?int

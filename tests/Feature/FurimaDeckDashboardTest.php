@@ -47,12 +47,34 @@ class FurimaDeckDashboardTest extends TestCase
         $this->actingAs($user)->get(route('furimadeck-dashboard'))
             ->assertOk()
             ->assertSee(route('suppliers.index'), false)
+            ->assertSee(route('products.imports.create'), false)
+            ->assertSee(route('furimadeck-sales.index'), false)
+            ->assertSee(route('furimadeck-analytics.advanced'), false)
             ->assertDontSee(route('furimadeck-billing.index'), false)
             ->assertDontSee(route('furimadeck-accounting.index'), false);
 
         $this->actingAs($user)->get(route('furimadeck-account.edit'))
             ->assertOk()
             ->assertDontSee(route('furimadeck-billing.index'), false);
+    }
+
+    public function test_free_beta_allows_business_features_without_a_subscription(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+
+        $this->actingAs($user);
+        foreach ([
+            'furimadeck-sales.index',
+            'products.imports.create',
+            'furimadeck-analytics.advanced',
+            'furimadeck-improvement.index',
+        ] as $route) {
+            $this->get(route($route))->assertOk();
+        }
+
+        $this->get(route('furimadeck-accounting.index'))->assertNotFound();
+        $this->post(route('furimadeck-billing.checkout'))->assertRedirect()->assertSessionHas('error');
     }
 
     public function test_free_beta_preserves_billing_access_for_existing_subscribers(): void

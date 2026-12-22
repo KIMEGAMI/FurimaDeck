@@ -10,6 +10,7 @@ use App\Models\ProductCategory;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\FurimaDeckEntitlements;
 use App\Services\FurimaDeckExternalSalesImportService;
 use App\Services\FurimaDeckRestoreCsvService;
 use App\Services\MarketplaceFeeService;
@@ -219,6 +220,7 @@ class ProductCsvImportController extends Controller
                 $batch = ImportBatch::query()->whereKey($importBatch->id)->lockForUpdate()->firstOrFail();
                 abort_unless($batch->user_id === $request->user()->id && $batch->status === 'preview' && $batch->failed_rows === 0, 422);
 
+                app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($request->user(), $rows->count());
                 $createdListings = 0;
                 $createdSales = 0;
                 foreach ($rows as $row) {

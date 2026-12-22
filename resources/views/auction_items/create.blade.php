@@ -35,7 +35,7 @@
 
                             <div id="image-drop-zone" class="rounded-xl border-2 border-dashed border-slate-300 bg-white p-6 text-center transition">
                                 <p class="text-sm font-black text-slate-700">画像をここへドラッグ＆ドロップ</p>
-                                <p class="mt-1 text-xs font-semibold text-slate-500">JPG / PNG / WEBP、1枚あたり2MB、最大10枚</p>
+                                <p class="mt-1 text-xs font-semibold text-slate-500">JPG / PNG / WEBP、1枚あたり{{ ((config('furimadeck_beta.free_beta_enabled', false) ? min((int) config('furimadeck.product_images.max_size_kilobytes') * 1024, (int) config('furimadeck_beta.product_image_max_size_bytes')) : (int) config('furimadeck.product_images.max_size_kilobytes') * 1024)) / 1000000 }}MB、最大10枚</p>
                                 <div class="mt-4 flex flex-wrap justify-center gap-2">
                                     <button id="choose-images" type="button" class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-black text-white transition hover:bg-slate-700">画像を選択</button>
                                     <button id="take-photo" type="button" class="rounded-lg border border-blue-700 bg-white px-4 py-2 text-sm font-black text-blue-700 transition hover:bg-blue-50">カメラで撮影</button>
@@ -146,7 +146,7 @@
             const imagePreviewList = document.getElementById('image-preview-list');
             const imageCount = document.getElementById('image-count');
             const maximumImageCount = 10;
-            const maximumImageBytes = 2 * 1024 * 1024;
+            const maximumImageBytes = {{ (config('furimadeck_beta.free_beta_enabled', false) ? min((int) config('furimadeck.product_images.max_size_kilobytes') * 1024, (int) config('furimadeck_beta.product_image_max_size_bytes')) : (int) config('furimadeck.product_images.max_size_kilobytes') * 1024) }};
             const supportedImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
             const selectedImages = [];
 
@@ -241,7 +241,7 @@
                         return;
                     }
                     if (file.size > maximumImageBytes) {
-                        errorMessage = '1枚あたり2MB以下の画像を選択してください。';
+                        errorMessage = '1枚あたり{{ ((config('furimadeck_beta.free_beta_enabled', false) ? min((int) config('furimadeck.product_images.max_size_kilobytes') * 1024, (int) config('furimadeck_beta.product_image_max_size_bytes')) : (int) config('furimadeck.product_images.max_size_kilobytes') * 1024)) / 1000000 }}MB以下の画像を選択してください。';
                         return;
                     }
                     if (selectedImages.length + acceptedImages.length >= maximumImageCount) {

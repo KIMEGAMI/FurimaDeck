@@ -16,11 +16,11 @@
             ['label' => '商品を登録', 'route' => 'products.create', 'match' => ['products.create'], 'icon' => 'add'],
             ['label' => '仕入先', 'route' => 'suppliers.index', 'match' => ['suppliers.*'], 'icon' => 'suppliers'],
         ]];
-        if (! $freeBetaEnabled || $hasPremiumPlan) {
             $navigationGroups[] = ['label' => 'データ', 'items' => [
                 ['label' => 'CSV管理', 'route' => 'products.imports.create', 'match' => ['products.imports.*'], 'icon' => 'csv'],
             ]];
             $navigationGroups[] = ['label' => '販売・分析', 'items' => [
+                ['label' => '発送・取引履歴', 'route' => 'furimadeck-sales.index', 'match' => ['furimadeck-sales.*'], 'icon' => 'sales'],
                 ['label' => '売上分析', 'route' => 'furimadeck-analytics.index', 'match' => ['furimadeck-analytics.index'], 'icon' => 'analytics'],
                 ['label' => '高度分析', 'route' => 'furimadeck-analytics.advanced', 'match' => ['furimadeck-analytics.advanced'], 'icon' => 'analytics'],
                 ['label' => '出品先適性', 'route' => 'furimadeck-analytics.suitability', 'match' => ['furimadeck-analytics.suitability'], 'icon' => 'analytics'],
@@ -28,7 +28,6 @@
                 ['label' => 'ジャンル別分析', 'route' => 'furimadeck-analytics.categories', 'match' => ['furimadeck-analytics.categories'], 'icon' => 'analytics'],
                 ['label' => 'クロス分析', 'route' => 'furimadeck-analytics.cross', 'match' => ['furimadeck-analytics.cross'], 'icon' => 'analytics'],
             ]];
-        }
         $accountItems = [
             ['label' => 'アカウント設定', 'route' => 'furimadeck-account.edit', 'match' => ['furimadeck-account.*'], 'icon' => 'settings'],
             ['label' => '操作履歴', 'route' => 'furimadeck-activity.index', 'match' => ['furimadeck-activity.*'], 'icon' => 'history'],

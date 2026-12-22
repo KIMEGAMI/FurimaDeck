@@ -10,29 +10,30 @@ class EnsureFurimaDeckPremiumPlan
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ((bool) config('furimadeck_beta.free_beta_enabled', false)
-            && in_array($request->route()?->getName(), [
-                'furimadeck-sales.index',
-                'furimadeck-sales.create',
-                'furimadeck-sales.store',
-                'furimadeck-sales.edit',
-                'furimadeck-sales.update',
-                'furimadeck-sales.cancel',
-                'furimadeck-sales.status',
-                'furimadeck-sales.return',
-                'furimadeck-sales.return-profit',
-            ], true)) {
-            return $next($request);
-        }
-
         $routeName = $request->route()?->getName();
-        if ((bool) config('furimadeck_beta.free_beta_enabled', false)
-            && is_string($routeName)
-            && (str_starts_with($routeName, 'furimadeck-accounting.')
-                || str_starts_with($routeName, 'furimadeck-export.')
-                || str_starts_with($routeName, 'products.imports.')
-                || str_starts_with($routeName, 'furimadeck-sales.import.'))) {
-            abort(404);
+
+        if ((bool) config('furimadeck_beta.free_beta_enabled', false) && is_string($routeName)) {
+            if (in_array($routeName, ['furimadeck-sales.import.yahoo-auctions', 'furimadeck-sales.import.mercari-shops'], true)) {
+                abort(404);
+            }
+
+            if (str_starts_with($routeName, 'furimadeck-accounting.')) {
+                abort(404);
+            }
+
+            $freeFeaturePrefixes = [
+                'furimadeck-sales.',
+                'products.imports.',
+                'furimadeck-export.',
+                'furimadeck-analytics.',
+                'furimadeck-improvement.',
+            ];
+
+            foreach ($freeFeaturePrefixes as $prefix) {
+                if (str_starts_with($routeName, $prefix)) {
+                    return $next($request);
+                }
+            }
         }
 
         if ($request->user()?->hasActiveSubscription()) {

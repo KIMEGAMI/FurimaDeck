@@ -24,7 +24,7 @@ class FurimaDeckDashboardController extends Controller
             'month' => $month,
             'dashboard' => $dashboard,
             'todayWork' => $todayWork->summary($request->user()),
-            'improvement' => $canUsePremiumFeatures ? $improvement->actions($request->user()) : [],
+            'improvement' => (config('furimadeck_beta.free_beta_enabled', false) || $canUsePremiumFeatures) ? $improvement->actions($request->user()) : [],
             'recentSales' => (config('furimadeck_beta.free_beta_enabled', false) || $canUsePremiumFeatures)
                 ? $request->user()->sales()->with('marketplace')->whereIn('status', Sale::VALID_SALES_STATUSES)->latest('sold_at')->limit(5)->get()
                 : collect(),

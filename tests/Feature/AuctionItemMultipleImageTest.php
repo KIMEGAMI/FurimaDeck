@@ -66,14 +66,14 @@ class AuctionItemMultipleImageTest extends TestCase
         $this->assertDatabaseMissing('auction_items', ['management_id' => 'IMAGES-001']);
     }
 
-    public function test_user_cannot_register_an_image_larger_than_two_megabytes(): void
+    public function test_user_cannot_register_an_image_larger_than_one_megabyte(): void
     {
         $user = User::factory()->create();
 
         $this->actingAs($user)
             ->from(route('auction-items.create'))
             ->post(route('auction-items.store'), $this->payload([
-                'images' => [UploadedFile::fake()->create('too-large.jpg', 2049, 'image/jpeg')],
+                'images' => [UploadedFile::fake()->create('too-large.jpg', 1025, 'image/jpeg')],
             ]))
             ->assertRedirect(route('auction-items.create'))
             ->assertSessionHasErrors('images.0');
@@ -81,6 +81,21 @@ class AuctionItemMultipleImageTest extends TestCase
         $this->assertDatabaseMissing('auction_items', ['management_id' => 'IMAGES-001']);
     }
 
+    public function test_free_beta_enforces_the_exact_image_byte_limit(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->from(route('auction-items.create'))
+            ->post(route('auction-items.store'), $this->payload([
+                'images' => [UploadedFile::fake()->image('over-limit.jpg')->size(977)],
+            ]))
+            ->assertRedirect(route('auction-items.create'))
+            ->assertSessionHasErrors('images.0');
+
+        $this->assertDatabaseMissing('auction_items', ['management_id' => 'IMAGES-001']);
+    }
     public function test_account_deletion_removes_additional_product_images(): void
     {
         Storage::fake('public');
