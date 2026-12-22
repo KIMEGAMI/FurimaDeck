@@ -13,14 +13,21 @@
             @endif
 
             <section class="rounded bg-white p-6 shadow">
-                <p class="text-sm font-bold text-slate-500">FurimaDeck Premium</p>
+                <p class="text-sm font-bold text-slate-500">@if (config('furimadeck_beta.free_beta_enabled', false) && (! $user->hasActiveSubscription() || $complimentaryPremium))FurimaDeck 無料β@else FurimaDeck Premium@endif</p>
                 @if ($complimentaryPremium)
-                    <p class="mt-2 text-3xl font-black text-slate-900">Premium機能を利用中</p>
-                    <p class="mt-5 font-bold text-emerald-700">利用状態: {{ $complimentaryPremiumLabel }}（決済不要）</p>
-                    <p class="mt-2 text-sm font-bold text-slate-700">Stripe契約・請求は作成されません。</p>
+                    @if (config('furimadeck_beta.free_beta_enabled', false))
+                        <p class="mt-2 text-3xl font-black text-slate-900">無料βを利用中</p>
+                        <p class="mt-5 font-bold text-emerald-700">Stripe契約・請求は作成されません。</p>
+                    @else
+                        <p class="mt-2 text-3xl font-black text-slate-900">Premium機能を利用中</p>
+                        <p class="mt-5 font-bold text-emerald-700">利用状態: {{ $complimentaryPremiumLabel }}（決済不要）</p>
+                        <p class="mt-2 text-sm font-bold text-slate-700">Stripe契約・請求は作成されません。</p>
+                    @endif
                 @else
-                    <p class="mt-2 text-3xl font-black text-slate-900">月額 ¥{{ number_format($price) }}</p>
-                    <p class="mt-2 text-sm font-bold text-slate-700">{{ $trialDays }}日間の無料お試し</p>
+                    @unless (config('furimadeck_beta.free_beta_enabled', false))
+                        <p class="mt-2 text-3xl font-black text-slate-900">月額 ¥{{ number_format($price) }}</p>
+                        <p class="mt-2 text-sm font-bold text-slate-700">{{ $trialDays }}日間の無料お試し</p>
+                    @endunless
                     @if ($user->hasActiveSubscription())
                         <p class="mt-5 font-bold text-emerald-700">契約状態: {{ $user->subscription_status ?? 'active' }}</p>
                         <form method="POST" action="{{ route('furimadeck-billing.portal') }}" class="mt-5">
@@ -28,17 +35,21 @@
                             <button class="rounded bg-slate-800 px-4 py-2 font-bold text-white">Stripeで契約を管理</button>
                         </form>
                     @else
-                        <form method="POST" action="{{ route('furimadeck-billing.checkout') }}" class="mt-5 space-y-4">
-                            @csrf
-                            <label class="flex items-start gap-2 text-sm text-slate-700">
-                                <input required type="checkbox" name="billing_terms_confirmed" value="1" class="mt-1">
-                                料金、無料期間終了後の月額課金、自動更新、Stripeの契約管理画面で解約できることを確認しました。
-                            </label>
-                            @error('billing_terms_confirmed')
-                                <p class="font-bold text-red-700">{{ $message }}</p>
-                            @enderror
-                            <button class="rounded bg-cyan-500 px-4 py-2 font-black text-slate-950 hover:bg-cyan-400">無料お試しを開始</button>
-                        </form>
+                        @if (config('furimadeck_beta.free_beta_enabled', false))
+                            <p class="mt-5 rounded border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">FurimaDeck 無料βをご利用中です。新規の有料申し込みは受け付けていません。</p>
+                        @else
+                            <form method="POST" action="{{ route('furimadeck-billing.checkout') }}" class="mt-5 space-y-4">
+                                @csrf
+                                <label class="flex items-start gap-2 text-sm text-slate-700">
+                                    <input required type="checkbox" name="billing_terms_confirmed" value="1" class="mt-1">
+                                    料金、無料期間終了後の月額課金、自動更新、Stripeの契約管理画面で解約できることを確認しました。
+                                </label>
+                                @error('billing_terms_confirmed')
+                                    <p class="font-bold text-red-700">{{ $message }}</p>
+                                @enderror
+                                <button class="rounded bg-cyan-500 px-4 py-2 font-black text-slate-950 hover:bg-cyan-400">無料お試しを開始</button>
+                            </form>
+                        @endif
                     @endif
                 @endif
             </section>

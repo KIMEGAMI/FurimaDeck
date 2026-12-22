@@ -30,6 +30,13 @@ class FurimaDeckAnalyticsService
         $salesTotal = (int) $sales->sum('sold_price');
         $salesFeeTotal = (int) $this->salesQuery($user)->sum('sales_fee');
         $profitTotal = (int) $this->salesQuery($user)->sum('net_profit');
+        $returnSummary = null;
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            $reports = app(SaleReturnProfitReportService::class);
+            $returns = $reports->allReturns($user);
+            $profitTotal += (int) $returns->sum('net_profit');
+            $returnSummary = $reports->summary($returns);
+        }
         $inventory = $user->products()->where('quantity_available', '>', 0);
         $saleCount = (int) $this->salesQuery($user)->count();
         $productCount = (int) $user->products()->count();
@@ -39,8 +46,11 @@ class FurimaDeckAnalyticsService
             'sales_total' => $salesTotal,
             'sales_fee_total' => $salesFeeTotal,
             'profit_total' => $profitTotal,
+            'return_profit_total' => ($returnSummary['profit_total'] ?? 0),
+            'pending_return_count' => ($returnSummary['pending_count'] ?? 0),
+            'profit_with_returns_total' => $profitTotal + ($returnSummary['profit_total'] ?? 0),
             'sale_count' => $saleCount,
-            'sales_data_available' => $saleCount > 0,
+            'sales_data_available' => $saleCount > 0 || ($returnSummary['return_count'] ?? 0) > 0,
             'profit_margin' => $salesTotal === 0 ? 0.0 : round(($profitTotal / $salesTotal) * 100, 1),
             'product_count' => $productCount,
             'zero_stock_product_count' => $zeroStockProductCount,
@@ -117,7 +127,8 @@ class FurimaDeckAnalyticsService
             ->get(['sold_at', 'sold_price', 'sales_fee', 'net_profit', 'quantity'])
             ->groupBy(fn (Sale $sale): int => $sale->sold_at->month);
 
-        return collect(range(1, 12))->map(function (int $month) use ($sales): array {
+        $returnProfit = $this->betaReturnProfitByPeriod($user, CarbonImmutable::create($year, 1, 1)->startOfYear(), CarbonImmutable::create($year, 1, 1)->addYear()->startOfYear(), 'n');
+        return collect(range(1, 12))->map(function (int $month) use ($sales, $returnProfit): array {
             /** @var Collection<int, Sale> $rows */
             $rows = $sales->get($month, collect());
 
@@ -126,7 +137,7 @@ class FurimaDeckAnalyticsService
                 'label' => $month.'月',
                 'sales' => (int) $rows->sum('sold_price'),
                 'sales_fee' => (int) $rows->sum('sales_fee'),
-                'profit' => (int) $rows->sum('net_profit'),
+                'profit' => (int) $rows->sum('net_profit') + (int) ($returnProfit[(string) $month] ?? 0),
                 'count' => $rows->count(),
                 'quantity' => (int) $rows->sum('quantity'),
             ];
@@ -148,7 +159,8 @@ class FurimaDeckAnalyticsService
             ->get(['sold_at', 'sold_price', 'sales_fee', 'net_profit', 'quantity'])
             ->groupBy(fn (Sale $sale): string => $sale->sold_at->format('Y-m'));
 
-        return collect(range(0, self::ROLLING_MONTH_COUNT - 1))->map(function (int $offset) use ($firstMonth, $salesByMonth): array {
+        $returnProfit = $this->betaReturnProfitByPeriod($user, $firstMonth, $afterLastMonth, 'Y-m');
+        return collect(range(0, self::ROLLING_MONTH_COUNT - 1))->map(function (int $offset) use ($firstMonth, $salesByMonth, $returnProfit): array {
             $date = $firstMonth->addMonths($offset);
             /** @var Collection<int, Sale> $rows */
             $rows = $salesByMonth->get($date->format('Y-m'), collect());
@@ -161,7 +173,7 @@ class FurimaDeckAnalyticsService
                 'period_label' => $date->format('Y年n月'),
                 'sales' => (int) $rows->sum('sold_price'),
                 'sales_fee' => (int) $rows->sum('sales_fee'),
-                'profit' => (int) $rows->sum('net_profit'),
+                'profit' => (int) $rows->sum('net_profit') + (int) ($returnProfit[$date->format('Y-m')] ?? 0),
                 'count' => $rows->count(),
                 'quantity' => (int) $rows->sum('quantity'),
             ];
@@ -180,6 +192,7 @@ class FurimaDeckAnalyticsService
             ->where('sold_at', '<', $month->addMonth()->startOfMonth())
             ->get(['sold_at', 'sold_price', 'net_profit'])
             ->groupBy(fn (Sale $sale): string => $sale->sold_at->toDateString());
+        $returnProfit = $this->betaReturnProfitByPeriod($user, $month->startOfMonth(), $month->addMonth()->startOfMonth(), 'Y-m-d');
         $cursor = $month->startOfMonth()->startOfWeek(CarbonInterface::MONDAY);
         $lastDay = $month->endOfMonth()->endOfWeek(CarbonInterface::SUNDAY);
         $weeks = [];
@@ -194,7 +207,7 @@ class FurimaDeckAnalyticsService
                     'date' => $cursor,
                     'in_month' => $cursor->month === $month->month,
                     'sales' => (int) $daySales->sum('sold_price'),
-                    'profit' => (int) $daySales->sum('net_profit'),
+                    'profit' => (int) $daySales->sum('net_profit') + (int) ($returnProfit[$cursor->toDateString()] ?? 0),
                     'count' => $daySales->count(),
                 ];
                 $cursor = $cursor->addDay();
@@ -219,7 +232,7 @@ class FurimaDeckAnalyticsService
             'label' => $month->month.'月',
             'sales' => (int) $sales->sum('sold_price'),
             'sales_fee' => (int) $sales->sum('sales_fee'),
-            'profit' => (int) $sales->sum('net_profit'),
+            'profit' => (int) $sales->sum('net_profit') + (int) ($this->betaReturnProfitByPeriod($user, $month->startOfMonth(), $month->addMonth()->startOfMonth(), 'Y-m')[$month->format('Y-m')] ?? 0),
             'count' => $sales->count(),
             'quantity' => (int) $sales->sum('quantity'),
         ];
@@ -244,6 +257,21 @@ class FurimaDeckAnalyticsService
         return $previous === 0 ? null : round((($current - $previous) / $previous) * 100, 1);
     }
 
+    /** @return array<string, int> */
+    private function betaReturnProfitByPeriod(User $user, CarbonImmutable $from, CarbonImmutable $to, string $format): array
+    {
+        if (! config('furimadeck_beta.free_beta_enabled', false)) {
+            return [];
+        }
+
+        $reports = app(SaleReturnProfitReportService::class);
+        $amounts = $reports->originalProfitBySoldPeriod($user, $from, $to, $format);
+        foreach ($reports->confirmedProfitByPeriod($user, $from, $to, $format) as $period => $amount) {
+            $amounts[$period] = ($amounts[$period] ?? 0) + $amount;
+        }
+
+        return $amounts;
+    }
     private function salesQuery(User $user)
     {
         return $user->sales()->whereNotIn('status', self::EXCLUDED_SALE_STATUSES);

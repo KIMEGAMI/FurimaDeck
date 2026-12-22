@@ -8,6 +8,39 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Listing extends Model
 {
+    public const MAX_DATABASE_UNSIGNED_INTEGER = 4_294_967_295;
+
+    public const YAHOO_FLEA_MARKET_MINIMUM_LISTING_PRICE = 300;
+
+    public const YAHOO_FLEA_MARKET_MAXIMUM_LISTING_PRICE = 9_999_999;
+
+    /** @return array{0:int, 1:int} */
+    public static function listingPriceBoundsForMarketplace(?string $marketplaceCode): array
+    {
+        if ($marketplaceCode === Marketplace::CODE_YAHOO_FLEA_MARKET) {
+            return [
+                self::YAHOO_FLEA_MARKET_MINIMUM_LISTING_PRICE,
+                self::YAHOO_FLEA_MARKET_MAXIMUM_LISTING_PRICE,
+            ];
+        }
+
+        return [0, self::MAX_DATABASE_UNSIGNED_INTEGER];
+    }
+
+    public static function listingPriceValidationError(?string $marketplaceCode, int $price): ?string
+    {
+        [$minimum, $maximum] = self::listingPriceBoundsForMarketplace($marketplaceCode);
+        if ($price >= $minimum && $price <= $maximum) {
+            return null;
+        }
+
+        if ($marketplaceCode === Marketplace::CODE_YAHOO_FLEA_MARKET) {
+            return 'Yahoo!フリマの販売価格は'.number_format($minimum).'〜'.number_format($maximum).'円にしてください。';
+        }
+
+        return '販売価格は0以上の整数にしてください。';
+    }
+
     /** Listings that represent an item currently offered for sale. */
     public const STALE_INVENTORY_STATUSES = ['ready', 'active'];
 

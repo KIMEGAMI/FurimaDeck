@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\ProductImage;
 use App\Models\User;
 use App\Services\ProductImageProcessor;
@@ -184,5 +185,156 @@ class FurimaDeckProductImageTest extends TestCase
             'quantity_available' => 1,
             'inventory_status' => 'in_stock',
         ]);
+    }
+
+    public function test_free_beta_product_create_form_shows_the_effective_image_limits(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = $this->verifiedUser();
+
+        $this->actingAs($user)
+            ->get(route('products.create'))
+            ->assertOk()
+            ->assertSee('合計最大10枚', false)
+            ->assertSee('各1,000,000バイト以下', false);
+    }
+
+    public function test_free_beta_allows_ten_images_and_rejects_eleven(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = $this->verifiedUser();
+
+        $tenImages = collect(range(1, 10))
+            ->map(fn (int $number) => UploadedFile::fake()->image("beta-limit-{$number}.jpg"))
+            ->all();
+        $this->actingAs($user)
+            ->post(route('products.store'), [...$this->freeBetaProductPayload(), 'images' => $tenImages])
+            ->assertRedirect(route('products.index'));
+
+        $this->assertSame(10, $user->products()->firstOrFail()->images()->count());
+
+        $elevenImages = collect(range(1, 11))
+            ->map(fn (int $number) => UploadedFile::fake()->image("beta-over-limit-{$number}.jpg"))
+            ->all();
+        $this->actingAs($user)
+            ->from(route('products.create'))
+            ->post(route('products.store'), [...$this->freeBetaProductPayload(), 'images' => $elevenImages])
+            ->assertRedirect(route('products.create'))
+            ->assertSessionHasErrors('images');
+
+        $this->assertSame(1, $user->products()->count());
+    }
+
+    public function test_free_beta_enforces_the_exact_one_million_byte_upload_limit(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = $this->verifiedUser();
+
+        $this->actingAs($user)
+            ->post(route('products.store'), [
+                ...$this->freeBetaProductPayload(),
+                'images' => [
+                    $this->jpegOfExactSize(999_999, 'beta-under-limit.jpg'),
+                    $this->jpegOfExactSize(1_000_000, 'beta-at-limit.jpg'),
+                ],
+            ])
+            ->assertRedirect(route('products.index'));
+
+        $this->assertSame(2, $user->products()->firstOrFail()->images()->count());
+
+        $this->actingAs($user)
+            ->from(route('products.create'))
+            ->post(route('products.store'), [
+                ...$this->freeBetaProductPayload(),
+                'images' => [$this->jpegOfExactSize(1_000_001, 'beta-over-limit.jpg')],
+            ])
+            ->assertRedirect(route('products.create'))
+            ->assertSessionHasErrors('images.0');
+
+        $this->assertSame(1, $user->products()->count());
+    }
+
+    public function test_free_beta_counts_stored_images_before_accepting_more(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = $this->verifiedUser();
+        $product = $this->productFor($user);
+        $product->update(['category_id' => $this->freeBetaCategoryId()]);
+
+        collect(range(1, 9))->each(fn (int $position) => $product->images()->create([
+            'original_path' => "products/{$user->id}/existing-{$position}.webp",
+            'derived_path' => "products/{$user->id}/existing-{$position}.thumb.webp",
+            'storage_disk' => ProductImage::PRIVATE_STORAGE_DISK,
+            'mime_type' => 'image/webp',
+            'file_size' => 1,
+            'position' => $position,
+        ]));
+
+        $this->actingAs($user)
+            ->from(route('products.edit', $product))
+            ->put(route('products.update', $product), [
+                ...$this->freeBetaProductPayload(),
+                'images' => [
+                    UploadedFile::fake()->image('beta-addition-one.jpg'),
+                    UploadedFile::fake()->image('beta-addition-two.jpg'),
+                ],
+            ])
+            ->assertRedirect(route('products.edit', $product))
+            ->assertSessionHasErrors('images');
+
+        $this->assertSame(9, $product->fresh()->images()->count());
+    }
+
+    public function test_free_beta_allows_editing_an_existing_over_limit_product_without_new_images(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = $this->verifiedUser();
+        $product = $this->productFor($user);
+        $product->update(['category_id' => $this->freeBetaCategoryId()]);
+
+        collect(range(1, 11))->each(fn (int $position) => $product->images()->create([
+            'original_path' => "products/{$user->id}/legacy-{$position}.webp",
+            'derived_path' => "products/{$user->id}/legacy-{$position}.thumb.webp",
+            'storage_disk' => ProductImage::PRIVATE_STORAGE_DISK,
+            'mime_type' => 'image/webp',
+            'file_size' => 1,
+            'position' => $position,
+        ]));
+
+        $this->actingAs($user)
+            ->put(route('products.update', $product), $this->freeBetaProductPayload())
+            ->assertRedirect(route('products.index'));
+
+        $this->assertSame(11, $product->fresh()->images()->count());
+    }
+
+    private function jpegOfExactSize(int $size, string $filename): UploadedFile
+    {
+        $file = UploadedFile::fake()->image($filename, 1, 1);
+        $currentSize = filesize($file->getPathname());
+        if ($currentSize === false || $currentSize > $size) {
+            $this->fail('The generated JPEG fixture is larger than the requested boundary.');
+        }
+
+        $padding = str_repeat("\0", $size - $currentSize);
+        if (file_put_contents($file->getPathname(), $padding, FILE_APPEND) !== strlen($padding)) {
+            $this->fail('Could not pad the generated JPEG fixture to the requested byte size.');
+        }
+        clearstatcache(true, $file->getPathname());
+
+        return $file;
+    }
+
+    private function freeBetaProductPayload(): array
+    {
+        return [...$this->productPayload(), 'category_id' => $this->freeBetaCategoryId()];
+    }
+
+    private function freeBetaCategoryId(): int
+    {
+        return (int) ProductCategory::query()->firstOrCreate(
+            ['slug' => 'beta-image-test-category'],
+            ['name' => '画像テスト分類', 'sort_order' => 0, 'is_active' => true],
+        )->id;
     }
 }

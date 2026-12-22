@@ -33,10 +33,14 @@ class FurimaDeckBillingController extends Controller
 
     public function checkout(Request $request): RedirectResponse
     {
+        if ((bool) config('furimadeck_beta.free_beta_enabled', false)) {
+            return $this->backWithError('無料β期間中は新規の有料申込みを受け付けていません。');
+        }
         $user = $request->user();
         if ($user->hasComplimentaryPremiumAccess()) {
             return $this->backWithError('このアカウントは決済不要でPremium機能を利用できます。');
         }
+
 
         $request->validate(['billing_terms_confirmed' => ['accepted']]);
         if ($user->hasActiveSubscription()) {

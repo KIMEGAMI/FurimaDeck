@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 class ProductImageProcessor
 {
@@ -23,6 +24,7 @@ class ProductImageProcessor
 
         $contents = file_get_contents($file->getRealPath());
         $source = $contents === false ? false : @imagecreatefromstring($contents);
+        unset($contents);
 
         if ($source === false) {
             throw new RuntimeException('画像を処理できませんでした。別の画像をお試しください。');
@@ -31,34 +33,53 @@ class ProductImageProcessor
         $source = $this->applyOrientation($source, $file);
         $main = $this->resize($source, (int) config('furimadeck.product_images.max_dimension'));
         $thumbnail = $this->resize($source, (int) config('furimadeck.product_images.thumbnail_dimension'));
-        imagedestroy($source);
+        unset($source);
 
+        $disk = ProductImage::privateStorageDisk();
         $directory = 'products/'.$userId;
         $identifier = (string) Str::uuid();
         $mainPath = $directory.'/'.$identifier.'.webp';
         $thumbnailPath = $directory.'/'.$identifier.'.thumb.webp';
-        Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->makeDirectory('products');
-        Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->makeDirectory($directory);
-
         try {
-            $mainWritten = Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->put($mainPath, $this->encodeWebp($main));
-            $thumbnailWritten = Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->put($thumbnailPath, $this->encodeWebp($thumbnail));
+            $mainContents = $this->encodeWebp($main);
+            $thumbnailContents = $this->encodeWebp($thumbnail);
+            $mainWritten = Storage::disk($disk)->put($mainPath, $mainContents);
+            $thumbnailWritten = Storage::disk($disk)->put($thumbnailPath, $thumbnailContents);
+        } catch (Throwable $exception) {
+            throw new ProductImageStorageException(
+                $disk,
+                [$mainPath, $thumbnailPath],
+                '画像の保存に失敗しました。しばらくしてからもう一度お試しください。',
+                $exception,
+            );
         } finally {
-            imagedestroy($main);
-            imagedestroy($thumbnail);
+            unset($main, $thumbnail);
         }
 
         if (! $mainWritten || ! $thumbnailWritten) {
-            Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->delete([$mainPath, $thumbnailPath]);
+            throw new ProductImageStorageException(
+                $disk,
+                [$mainPath, $thumbnailPath],
+                '画像の保存に失敗しました。しばらくしてからもう一度お試しください。',
+            );
+        }
 
-            throw new RuntimeException('画像の保存に失敗しました。しばらくしてからもう一度お試しください。');
+        try {
+            $fileSize = Storage::disk($disk)->size($mainPath);
+        } catch (Throwable $exception) {
+            throw new ProductImageStorageException(
+                $disk,
+                [$mainPath, $thumbnailPath],
+                '画像の保存結果を確認できませんでした。しばらくしてからもう一度お試しください。',
+                $exception,
+            );
         }
 
         return [
             'original_path' => $mainPath,
             'derived_path' => $thumbnailPath,
             'mime_type' => 'image/webp',
-            'file_size' => Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->size($mainPath),
+            'file_size' => $fileSize,
         ];
     }
 
@@ -104,7 +125,7 @@ class ProductImageProcessor
             return $image;
         }
 
-        imagedestroy($image);
+        unset($image);
 
         return $rotated;
     }

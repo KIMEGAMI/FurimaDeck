@@ -1,7 +1,12 @@
 @if ($errors->any())<div class="mb-5 rounded bg-red-50 p-4 font-bold text-red-800">{{ $errors->first() }}</div>@endif
 @php($editing = isset($product))
 @php($purchaseDate = $editing && $product->purchase_date ? $product->purchase_date->format('Y-m-d') : '')
-@php($remainingImageSlots = max(0, (int) config('furimadeck.product_images.max_count') - ($editing ? $product->images->count() : 0)))
+@php($freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false))
+@php($configuredProductImageMaxCount = (int) config('furimadeck.product_images.max_count'))
+@php($productImageMaxCount = $freeBetaEnabled ? min($configuredProductImageMaxCount, (int) config('furimadeck_beta.product_image_max_count')) : $configuredProductImageMaxCount)
+@php($configuredProductImageMaxBytes = (int) config('furimadeck.product_images.max_size_kilobytes') * 1024)
+@php($productImageMaxBytes = $freeBetaEnabled ? min($configuredProductImageMaxBytes, (int) config('furimadeck_beta.product_image_max_size_bytes')) : $configuredProductImageMaxBytes)
+@php($remainingImageSlots = max(0, $productImageMaxCount - ($editing ? $product->images->count() : 0)))
 @php($selectedCategoryId = (string) old('category_id', $product->category_id ?? ''))
 @php($categoryList = $categories->map(fn ($category) => ['id' => $category->id, 'parent_id' => $category->parent_id, 'name' => $category->name])->values())
 @include('products.partials.images')
@@ -20,6 +25,10 @@
 <label class="block text-sm font-bold text-slate-700 md:col-span-2">商品説明<textarea name="description_base" rows="5" maxlength="10000" placeholder="商品の特徴、状態、注意点などを入力してください。" class="mt-1 w-full rounded border-slate-300 text-slate-900">{{ old('description_base', $product->description_base ?? '') }}</textarea></label>
 <div class="md:col-span-2 mt-2 border-t border-slate-200 pt-4"><h3 class="text-base font-black text-slate-900">仕入・商品詳細（任意）</h3><p class="mt-1 text-sm text-slate-600">登録後に編集できる補足情報です。</p></div>
 <label class="block text-sm font-bold text-slate-700">仕入単価<input required min="0" type="number" name="purchase_unit_cost" value="{{ old('purchase_unit_cost', $product->purchase_unit_cost ?? 0) }}" class="mt-1 w-full rounded border-slate-300 text-slate-900"></label>
+@if (config('furimadeck_beta.free_beta_enabled', false))
+<input type="hidden" name="purchase_info_confirmed" value="0">
+<label class="flex items-start gap-2 text-sm font-bold text-slate-900"><input type="checkbox" name="purchase_info_confirmed" value="1" @checked((bool) old('purchase_info_confirmed', $product->purchase_info_confirmed ?? false)) class="mt-1 rounded border-slate-400">仕入単価・仕入日を確認済み（0円の場合も意図した金額として確認）</label>
+@endif
 </div></section>
 <script>
     const categoryInput = document.getElementById('category_id');
@@ -122,7 +131,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const input = document.getElementById('product-images'); const folderInput = document.getElementById('product-image-folder'); const zone = document.getElementById('product-image-drop-zone'); const choose = document.getElementById('product-image-choose'); const chooseFolder = document.getElementById('product-image-folder-choose'); const preview = document.getElementById('product-image-preview'); const error = document.getElementById('product-image-error'); const files = [];
-        const maximumCount = {{ $remainingImageSlots }}; const maximumBytes = {{ (int) config('furimadeck.product_images.max_size_kilobytes') * 1024 }}; const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        const maximumCount = {{ $remainingImageSlots }}; const maximumBytes = {{ $productImageMaxBytes }}; const allowed = ['image/jpeg', 'image/png', 'image/webp'];
         function sync() { const transfer = new DataTransfer(); files.forEach(entry => transfer.items.add(entry)); input.files = transfer.files; }
         function render() { preview.replaceChildren(); files.forEach((file, index) => { const card = document.createElement('div'); card.draggable = true; const image = document.createElement('img'); image.src = URL.createObjectURL(file); image.className = 'aspect-square w-full rounded object-cover'; image.alt = `商品画像 ${index + 1}`; card.append(image); card.addEventListener('dragstart', event => event.dataTransfer.setData('text/plain', index)); card.addEventListener('dragover', event => event.preventDefault()); card.addEventListener('drop', event => { event.preventDefault(); const from = Number(event.dataTransfer.getData('text/plain')); const [moved] = files.splice(from, 1); files.splice(index, 0, moved); sync(); render(); }); preview.append(card); }); }
         function add(selected) { error.classList.add('hidden'); Array.from(selected).forEach(file => { if (!allowed.includes(file.type) || file.size > maximumBytes || files.length >= maximumCount) { error.textContent = '画像形式、容量、または枚数が上限を超えています。'; error.classList.remove('hidden'); return; } files.push(file); }); sync(); render(); }

@@ -7,6 +7,7 @@
         $salesChart = $monthlyRows->pluck('sales')->values();
         $profitChart = $monthlyRows->pluck('profit')->values();
         $isPremium = $dashboard['can_use_premium_features'];
+        $freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false);
     @endphp
 
     <div class="min-h-screen bg-slate-950/70 py-8 text-white" style="background-image: linear-gradient(rgba(2, 6, 23, 0.42), rgba(2, 6, 23, 0.76)), url('{{ asset('images/bg.png') }}'); background-attachment: fixed; background-position: center; background-size: cover;">
@@ -35,7 +36,7 @@
                     </div>
 
                     @if (! $summary['sales_data_available'])
-                        <p class="mb-4 rounded-xl border border-amber-300 bg-amber-400/10 p-3 text-sm font-bold leading-6 text-amber-100">売上データ未登録：現在のCSVは商品・在庫情報のみです。売上金額・利益・販売済み件数は推測せず、売上CSV登録後に集計します。</p>
+                        <p class="mb-4 rounded-xl border border-amber-300 bg-amber-400/10 p-3 text-sm font-bold leading-6 text-amber-100">{{ $freeBetaEnabled ? '売上データはまだありません。販売を記録すると集計されます。' : '売上データ未登録：現在のCSVは商品・在庫情報のみです。売上金額・利益・販売済み件数は推測せず、売上CSV登録後に集計します。' }}</p>
                     @endif                    <div class="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
                         <article class="rounded-xl border border-cyan-300/20 bg-cyan-400/10 p-3"><p class="text-xs font-bold text-cyan-200">今月売上</p><p class="mt-2 text-xl font-black text-white">¥{{ number_format($currentMonth['sales']) }}</p><p class="mt-2 text-xs font-bold text-slate-200">前月比 {{ $dashboard['sales_trend_percent'] === null ? 'データ待ち' : (($dashboard['sales_trend_percent'] >= 0 ? '+' : '').number_format($dashboard['sales_trend_percent'], 1).'%') }}</p></article>
                         <article class="rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-3"><p class="text-xs font-bold text-emerald-200">今月利益</p><p class="mt-2 text-xl font-black text-white">¥{{ number_format($currentMonth['profit']) }}</p><p class="mt-2 text-xs font-bold text-slate-200">前月比 {{ $dashboard['profit_trend_percent'] === null ? 'データ待ち' : (($dashboard['profit_trend_percent'] >= 0 ? '+' : '').number_format($dashboard['profit_trend_percent'], 1).'%') }}</p></article>
@@ -60,11 +61,11 @@
             <section class="mt-8 rounded-2xl border border-lime-300/25 bg-slate-950/80 p-5 shadow-2xl backdrop-blur-md">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div><p class="text-xs font-black tracking-[0.18em] text-lime-300">PROFIT SUMMARY</p><h2 class="mt-1 text-xl font-black text-white">利益サマリー</h2><p class="mt-2 max-w-3xl text-sm font-bold leading-7 text-slate-200">今月の利益、利益率、出品中商品の見込み利益をまとめて確認できます。仕入れ・値下げ・追加出品の判断に使ってください。</p></div>
-                    <a href="{{ $isPremium ? route('furimadeck-sales.index') : route('furimadeck-billing.index') }}" class="inline-flex items-center justify-center rounded-lg bg-lime-300 px-5 py-3 text-sm font-black text-slate-950 hover:bg-lime-200">売上詳細を見る</a>
+                    <a href="{{ ($isPremium || $freeBetaEnabled) ? route('furimadeck-sales.index') : route('furimadeck-billing.index') }}" class="inline-flex items-center justify-center rounded-lg bg-lime-300 px-5 py-3 text-sm font-black text-slate-950 hover:bg-lime-200">売上詳細を見る</a>
                 </div>
                 <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     <article class="rounded-xl border border-lime-300/20 bg-lime-400/10 p-4"><p class="text-xs font-black text-lime-200">今月利益</p><p class="mt-2 text-2xl font-black {{ $currentMonth['profit'] < 0 ? 'text-red-300' : 'text-lime-200' }}">¥{{ number_format($currentMonth['profit']) }}</p><p class="mt-2 text-xs font-bold text-slate-200">利益率 {{ number_format($dashboard['current_month_profit_margin'], 1) }}%</p></article>
-                    <article class="rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-4"><p class="text-xs font-black text-emerald-200">累計利益</p><p class="mt-2 text-2xl font-black {{ $summary['profit_total'] < 0 ? 'text-red-300' : 'text-emerald-200' }}">¥{{ number_format($summary['profit_total']) }}</p><p class="mt-2 text-xs font-bold text-slate-200">累計利益率 {{ number_format($summary['profit_margin'], 1) }}%</p></article>
+                    <article class="rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-4"><p class="text-xs font-black text-emerald-200">累計利益</p><p class="mt-2 text-2xl font-black {{ ($summary['profit_with_returns_total'] ?? $summary['profit_total']) < 0 ? 'text-red-300' : 'text-emerald-200' }}">¥{{ number_format(($summary['profit_with_returns_total'] ?? $summary['profit_total'])) }}</p><p class="mt-2 text-xs font-bold text-slate-200">累計利益率 {{ number_format($summary['profit_margin'], 1) }}%</p></article>
                     <article class="rounded-xl border border-cyan-300/20 bg-cyan-400/10 p-4"><p class="text-xs font-black text-cyan-200">出品中の見込み売上</p><p class="mt-2 text-2xl font-black text-cyan-100">¥{{ number_format($portfolio['potential_sales']) }}</p><p class="mt-2 text-xs font-bold text-slate-200">現在在庫 {{ number_format($summary['inventory_quantity']) }}点</p></article>
                     <article class="rounded-xl border border-amber-300/20 bg-amber-400/10 p-4"><p class="text-xs font-black text-amber-200">出品中の見込み利益</p><p class="mt-2 text-2xl font-black {{ $portfolio['potential_profit'] < 0 ? 'text-red-300' : 'text-amber-100' }}">¥{{ number_format($portfolio['potential_profit']) }}</p><p class="mt-2 text-xs font-bold text-slate-200">出品中 {{ number_format($portfolio['active_listing_count']) }}件</p></article>
                 </div>
@@ -78,6 +79,7 @@
                 <article class="rounded-2xl border border-orange-300/20 bg-orange-400/10 p-5 shadow-xl backdrop-blur-md"><p class="text-sm font-bold text-orange-200">累計販売手数料</p><p class="mt-3 text-2xl font-black text-orange-100">¥{{ number_format($summary['sales_fee_total']) }}</p></article>
             </section>
 
+            @unless (config('furimadeck_beta.free_beta_enabled', false))
             <section class="mt-8 rounded-2xl border border-emerald-300/25 bg-slate-950/80 p-5 shadow-2xl backdrop-blur-md">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div><p class="text-xs font-black tracking-[0.18em] text-emerald-300">DATA PROTECTION</p><h2 class="mt-1 text-xl font-black text-white">データ保護とバックアップ</h2><p class="mt-2 max-w-3xl text-sm font-bold leading-7 text-slate-200">CSV取り込み、端末変更、データ整理の前には、商品・出品・販売のCSVを保存してください。</p></div>
@@ -85,6 +87,7 @@
                 </div>
             </section>
 
+            @endunless
             <section class="mt-8 rounded-3xl border border-slate-700 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-md sm:p-6">
                 <div class="text-center"><h2 class="text-base font-black text-white sm:text-xl">{{ $month->format('Y年n月') }}の利益</h2><p class="mt-1 text-xs font-bold text-cyan-100 sm:text-sm">{{ $monthlyRows->first()['period_label'] }}から{{ $monthlyRows->last()['period_label'] }}まで表示</p></div>
                 <nav class="mt-4 flex flex-wrap justify-center gap-3" aria-label="月次グラフの表示月移動">
@@ -94,14 +97,45 @@
                 <div class="mt-5 h-72 sm:h-96"><canvas id="furimadeckMonthlySalesChart" aria-label="{{ $monthlyRows->first()['period_label'] }}から{{ $monthlyRows->last()['period_label'] }}までの売上と実利益のグラフ"></canvas></div>
             </section>
 
+            @if (config('furimadeck_beta.free_beta_enabled', false))
+            <section class="mt-8 grid gap-4{{ $freeBetaEnabled ? '' : ' lg:hidden' }}" aria-label="{{ $freeBetaEnabled ? '販売状況' : '販売状況と確定申告準備' }}">
+                <article class="rounded-2xl border border-cyan-300/25 bg-slate-950/85 p-5 shadow-xl backdrop-blur-md">
+                    <div class="flex items-center justify-between gap-3">
+                        <div><p class="text-xs font-black tracking-[0.18em] text-cyan-300">RECENT SALES</p><h2 class="mt-1 text-lg font-black text-white">最近の売上</h2></div>
+                        @if($isPremium || $freeBetaEnabled)<a href="{{ route('furimadeck-sales.index') }}" class="text-sm font-black text-cyan-200 hover:text-cyan-100">売上一覧</a>@endif
+                    </div>
+                    @if(!$isPremium && !$freeBetaEnabled)
+                        <p class="mt-4 rounded-xl border border-cyan-300/20 bg-cyan-400/10 p-4 text-sm font-semibold leading-6 text-slate-100">Premiumで売上履歴と確定申告準備状況を確認できます。</p>
+                        <a href="{{ route('furimadeck-billing.index') }}" class="mt-3 inline-flex rounded-lg bg-cyan-300 px-4 py-2 text-sm font-black text-slate-950 hover:bg-cyan-200">Premiumを見る</a>
+                    @else
+                        <div class="mt-4 divide-y divide-white/10">
+                            @forelse($recentSales as $sale)
+                                <div class="flex items-center justify-between gap-4 py-3">
+                                    <div class="min-w-0"><p class="truncate text-sm font-bold text-white">{{ $sale->product_name_snapshot }}</p><p class="mt-1 text-xs font-semibold text-slate-300">{{ $sale->sold_at?->format('Y/m/d') ?? '日付未登録' }} ・ {{ $sale->marketplace?->name ?? '販売先未登録' }}@if($sale->status === 'pending') ・ 処理待ち@endif</p></div>
+                                    <div class="shrink-0 text-right"><p class="text-sm font-black text-cyan-100">¥{{ number_format((int) $sale->sold_price) }}</p>@if($sale->status === 'pending')<p class="mt-1 text-xs font-bold text-amber-200">利益未確定</p>@else<p class="mt-1 text-xs font-bold {{ (int) $sale->net_profit < 0 ? 'text-red-300' : 'text-emerald-200' }}">利益 ¥{{ number_format((int) $sale->net_profit) }}</p>@endif</div>
+                                </div>
+                            @empty
+                                <p class="mt-4 rounded-xl bg-white/5 p-4 text-sm font-semibold text-slate-200">この期間に表示できる売上はありません。</p>
+                            @endforelse
+                        </div>
+                    @endif
+                </article>
+
+
+            </section>
+
+            @endif
+
             <section class="mt-8">
                 <article class="rounded-2xl border border-slate-700 bg-slate-950/85 p-5 shadow-xl backdrop-blur-md"><div class="flex items-center justify-between"><h2 class="text-lg font-black text-white">最近更新した商品</h2><a href="{{ route('products.index') }}" class="text-sm font-black text-emerald-300 hover:text-emerald-200">すべて見る</a></div><div class="mt-4 grid gap-3 sm:grid-cols-2">@forelse ($recentProducts as $product)<a href="{{ route('products.edit', $product) }}" class="rounded-xl border border-white/10 bg-white/5 p-3 hover:border-cyan-300/40 hover:bg-white/10"><p class="line-clamp-2 font-black text-white">{{ $product->product_name }}</p><p class="mt-2 text-xs font-bold text-cyan-200">商品ID: {{ $product->internal_sku }}</p><p class="mt-1 text-xs font-bold text-slate-300">在庫 {{ number_format($product->quantity_available) }}点</p></a>@empty<p class="rounded-xl bg-white/5 p-5 text-sm font-bold text-slate-200">まだ商品がありません。まず商品を登録すると、売上・在庫の分析が始まります。</p>@endforelse</div></article>
             </section>
 
+            @if (! config('furimadeck_beta.free_beta_enabled', false) || $isPremium)
             <section class="mt-8 rounded-2xl border border-amber-300/25 bg-slate-950/80 p-5 shadow-xl backdrop-blur-md">
                 <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs font-black tracking-[0.18em] text-amber-300">SALES IMPROVEMENT</p><h2 class="mt-1 text-lg font-black text-white">今日の販売改善</h2></div><a href="{{ $isPremium ? route('furimadeck-improvement.index') : route('furimadeck-billing.index') }}" class="text-sm font-black text-amber-200 hover:text-amber-100">詳細を見る</a></div>
                 <p class="mt-3 text-xs font-semibold text-slate-300">滞留在庫候補は仕入日基準、長期在庫は出品日基準で集計しています。</p><div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">@foreach (['stagnant_stock' => '滞留在庫', 'price_review' => '価格見直し', 'relist' => '再出品検討', 'marketplace_change' => '出品先変更', 'rebuy' => '再仕入れ候補'] as $key => $label)<div class="rounded-xl border border-white/10 bg-white/5 p-3"><p class="text-xs font-bold text-slate-200">{{ $label }}</p><p class="mt-2 text-2xl font-black text-white">{{ number_format(count($improvement[$key])) }}件</p></div>@endforeach</div>
             </section>
+            @endif
             <section class="mt-8 rounded-2xl border border-slate-700 bg-slate-950/80 p-5 shadow-xl backdrop-blur-md"><h2 class="text-lg font-black text-white">今日やること</h2><div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">@foreach (['stock_check' => '在庫あり', 'awaiting_shipment' => '発送待ち', 'long_term_inventory' => '長期在庫', 'other_listing_checks' => '他サイト確認'] as $key => $label)<div class="rounded-xl bg-white/5 p-3"><p class="text-sm font-bold text-slate-200">{{ $label }}</p><p class="mt-2 text-2xl font-black text-white">{{ number_format($todayWork[$key]) }}件</p></div>@endforeach</div></section>
         </div>
     </div>
