@@ -993,14 +993,3 @@ body {
         transition-duration: 0.01ms !important;
     }
 }
-
-/* Keep the existing navigation controls readable on the dark navigation surface. */
-.furimadeck-app-navigation {
-    background-color: var(--color-fd-brand-ink);
-    border-bottom: 2px solid var(--color-fd-brand);
-}
-
-.furimadeck-app-navigation :where(a, summary, button):focus-visible {
-    outline: 2px solid var(--color-fd-brand);
-    outline-offset: 3px;
-}

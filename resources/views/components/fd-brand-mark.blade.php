@@ -1,0 +1,1 @@
+<span class="fd-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 10.5 16 6l9 4.5-9 4.5-9-4.5Z M7 16l9 4.5 9-4.5 M7 21.5l9 4.5 9-4.5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>

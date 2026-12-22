@@ -3,6 +3,9 @@
 
     <div class="min-h-screen bg-slate-100 py-8">
         <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+            @if (! config('furimadeck_beta.free_beta_enabled', false) || auth()->user()?->hasActiveSubscription())
+                <a href="{{ route('furimadeck-billing.index') }}" class="mb-4 inline-flex rounded-lg border border-cyan-800 bg-white px-4 py-2 font-bold text-cyan-950">契約・解約を確認</a>
+            @endif
             @if (session('status') === 'profile-updated')
                 <p class="mb-4 rounded bg-emerald-50 p-4 font-bold text-emerald-800">アカウント情報を更新しました。</p>
             @endif            @if (session('status') === 'data-deleted')

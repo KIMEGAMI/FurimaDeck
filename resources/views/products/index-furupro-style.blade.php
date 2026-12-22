@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-2xl font-black text-cyan-200">商品一覧</h2>
+                <h2 class="text-2xl font-black text-black">商品一覧</h2>
                 <p class="mt-1 text-sm font-bold text-cyan-100">画像、在庫、仕入原価、出品状況をまとめて確認できます。</p>
             </div>
             <div class="grid grid-cols-2 gap-3">
@@ -11,7 +11,7 @@
         </div>
     </x-slot>
 
-    <div class="min-h-screen bg-slate-100 py-6 sm:py-10">
+    <div class="furimadeck-management-background furimadeck-light-panels min-h-screen bg-slate-950/70 text-white py-6 sm:py-10">
         <div class="mx-auto max-w-7xl px-4 pb-24 sm:px-6 sm:pb-0 lg:px-8">
             @foreach (['success' => 'emerald', 'error' => 'red'] as $flashKey => $color)
                 @if (session($flashKey))

@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-2xl font-black text-cyan-200">月別利益レポート</h2>
+                <h2 class="text-2xl font-black text-black">月別利益レポート</h2>
                 <p class="mt-1 text-sm font-bold text-cyan-100">売上、仕入れ、手数料、送料、実利益、利益率を月別に確認できます。</p>
             </div>
             <a href="{{ route('auction-items.index') }}" class="inline-flex items-center justify-center rounded-xl border border-cyan-300/30 bg-white/10 px-4 py-3 text-sm font-black text-cyan-100 shadow-sm hover:bg-white/20">
