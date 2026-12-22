@@ -13,7 +13,7 @@
             @endif
 
             <section class="rounded bg-white p-6 shadow">
-                <p class="text-sm font-bold text-slate-500">@if (config('furimadeck_beta.free_beta_enabled', false) && (! $user->hasActiveSubscription() || $complimentaryPremium))FurimaDeck 無料β@else FurimaDeck Premium@endif</p>
+                <p class="text-sm font-bold text-slate-500">{{ config('furimadeck_beta.free_beta_enabled', false) && (! $user->hasActiveSubscription() || $complimentaryPremium) ? 'FurimaDeck 無料β' : 'FurimaDeck Premium' }}</p>
                 @if ($complimentaryPremium)
                     @if (config('furimadeck_beta.free_beta_enabled', false))
                         <p class="mt-2 text-3xl font-black text-slate-900">無料βを利用中</p>

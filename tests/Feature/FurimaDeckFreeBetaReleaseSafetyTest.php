@@ -53,6 +53,8 @@ class FurimaDeckFreeBetaReleaseSafetyTest extends TestCase
     public function test_beta_off_preserves_registration_and_existing_contract(): void
     {
         config()->set('furimadeck_beta.free_beta_enabled', false);
+        config()->set('furimadeck.cutover_enabled', true);
+        config()->set('furimadeck.product_management_enabled', true);
         config()->set('mail.default', 'log');
         $user = User::factory()->create([
             'subscription_plan' => User::SUBSCRIPTION_ACTIVE,

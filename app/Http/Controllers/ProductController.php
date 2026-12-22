@@ -244,7 +244,7 @@ class ProductController extends Controller
                     : $product;
                 $events = $freeBetaEnabled ? app(ProductInventoryEventService::class) : null;
                 $purchaseBefore = $events?->purchaseInfoSnapshot($target);
-                if ($freeBetaEnabled && $target->images()->count() + count($request->file('images', [])) > min(
+                if ($freeBetaEnabled && count($request->file('images', [])) > 0 && $target->images()->count() + count($request->file('images', [])) > min(
                     (int) config('furimadeck.product_images.max_count'),
                     (int) config('furimadeck_beta.product_image_max_count'),
                 )) {
