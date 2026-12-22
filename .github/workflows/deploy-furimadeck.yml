@@ -3,9 +3,26 @@ name: Deploy FurimaDeck
 on:
   workflow_dispatch:
     inputs:
-      production_backup_reference:
-        description: Verified production database backup reference. Do not include credentials.
+      operation:
+        description: Preflight is read-only. Deploy requires separate authorization.
         required: true
+        type: choice
+        default: preflight
+        options:
+          - preflight
+          - deploy
+      expected_database:
+        description: Confirmed FurimaDeck DB name (no credentials).
+        required: true
+        type: string
+        default: furimadeck
+      expected_current_sha:
+        description: Current production Git SHA from a successful preflight (required for deploy).
+        required: false
+        type: string
+      production_backup_reference:
+        description: Verified DB, image and configuration backup reference (required for deploy; no credentials).
+        required: false
         type: string
 
 permissions:
@@ -23,7 +40,7 @@ env:
 jobs:
   quality-gate:
     name: Verify CI and Security for this commit
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/codex/free-beta-r2-20261222' && inputs.operation == 'preflight')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -31,31 +48,38 @@ jobs:
       contents: read
 
     steps:
-      - name: Require verified production backup reference
+      - name: Require explicit target and deployment authorization
         env:
+          OPERATION: ${{ inputs.operation }}
+          EXPECTED_DB: ${{ inputs.expected_database }}
+          EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
           BACKUP_REFERENCE: ${{ inputs.production_backup_reference }}
         run: |
           set -euo pipefail
-          if [[ -z "$BACKUP_REFERENCE" ]]; then
-            echo "A verified production backup reference is required." >&2
-            exit 1
+          [[ "$OPERATION" == preflight || "$OPERATION" == deploy ]]
+          [[ "$EXPECTED_DB" =~ ^[A-Za-z0-9_]+$ ]]
+          if [[ "$OPERATION" == deploy ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$EXPECTED_CURRENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+            [[ -n "${BACKUP_REFERENCE//[[:space:]]/}" ]]
+            echo "Backup reference and current deployed SHA supplied."
           fi
-          echo "Required production backup reference is present."
 
       - name: Require successful push checks for the exact commit
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.sha }}
+          CHECK_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${DEPLOY_SHA}&per_page=100")"
 
           for workflow_name in CI Security; do
-            state="$(jq -r --arg workflow_name "$workflow_name" --arg deploy_sha "$DEPLOY_SHA" '
+            state="$(jq -r --arg workflow_name "$workflow_name" --arg deploy_sha "$DEPLOY_SHA" --arg check_branch "$CHECK_BRANCH" '
               [.workflow_runs[]
                 | select(.name == $workflow_name
                     and .head_sha == $deploy_sha
-                    and .head_branch == "main"
+                    and .head_branch == $check_branch
                     and .event == "push")]
               | sort_by(.run_number, .run_attempt, .created_at)
               | last
@@ -72,18 +96,19 @@ jobs:
           done
 
   deploy:
-    name: Manually deploy FurimaDeck production
+    name: Manually preflight or deploy FurimaDeck production
     needs: quality-gate
-    if: github.ref == 'refs/heads/main' && needs.quality-gate.result == 'success'
+    if: needs.quality-gate.result == 'success' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/codex/free-beta-r2-20261222' && inputs.operation == 'preflight'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
 
     steps:
-      - name: Check out reviewed main
+      - name: Check out reviewed commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Validate FurimaDeck deployment settings
         env:
@@ -110,7 +135,27 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+      - name: Read-only existing environment preflight
+        env:
+          DEPLOY_HOST: ${{ secrets.FURIMADECK_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.FURIMADECK_DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.FURIMADECK_DEPLOY_PATH }}
+          DEPLOY_PORT: ${{ vars.FURIMADECK_DEPLOY_PORT || env.FURIMADECK_DEPLOY_PORT }}
+          EXPECTED_DB: ${{ inputs.expected_database }}
+          EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          set -euo pipefail
+          printf -v PATH_ARG '%q' "$DEPLOY_PATH"
+          printf -v DB_ARG '%q' "$EXPECTED_DB"
+          printf -v MODE_ARG '%q' "$OPERATION"
+          printf -v CURRENT_ARG '%q' "$EXPECTED_CURRENT_SHA"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -eu; cd $PATH_ARG; test \"\$(pwd -P)\" = /var/www/furimadeck; export GIT_OPTIONAL_LOCKS=0; test \"\$(git branch --show-current)\" = main; test -z \"\$(git status --porcelain)\"; current=\$(git rev-parse HEAD); printf 'CURRENT_DEPLOYED_SHA=%s\\n' \"\$current\"; if [ $MODE_ARG = deploy ]; then test \"\$current\" = $CURRENT_ARG; fi; /usr/bin/php -f /dev/stdin -- $PATH_ARG $DB_ARG $MODE_ARG" \
+            < scripts/cd/check-existing-beta-target.php
+
       - name: Deploy over SSH
+        if: github.ref == 'refs/heads/main' && inputs.operation == 'deploy'
         env:
           DEPLOY_HOST: ${{ secrets.FURIMADECK_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.FURIMADECK_DEPLOY_USER }}
@@ -118,16 +163,25 @@ jobs:
           DEPLOY_PORT: ${{ vars.FURIMADECK_DEPLOY_PORT || env.FURIMADECK_DEPLOY_PORT }}
           DEPLOY_SHA: ${{ github.sha }}
           MIN_PHP_VERSION: ${{ env.MIN_PHP_VERSION }}
+          EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
+          EXPECTED_DB: ${{ inputs.expected_database }}
         run: |
+          set -euo pipefail
           printf -v DEPLOY_PATH_ARG '%q' "$DEPLOY_PATH"
           printf -v DEPLOY_SHA_ARG '%q' "$DEPLOY_SHA"
           printf -v MIN_PHP_VERSION_ARG '%q' "$MIN_PHP_VERSION"
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $DEPLOY_PATH_ARG $DEPLOY_SHA_ARG $MIN_PHP_VERSION_ARG" <<'SCRIPT'
+          printf -v EXPECTED_CURRENT_SHA_ARG '%q' "$EXPECTED_CURRENT_SHA"
+          printf -v EXPECTED_DB_ARG '%q' "$EXPECTED_DB"
+          printf -v TARGET_GUARD_ARG '%q' "$(base64 -w0 scripts/cd/check-existing-beta-target.php)"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $DEPLOY_PATH_ARG $DEPLOY_SHA_ARG $MIN_PHP_VERSION_ARG $EXPECTED_CURRENT_SHA_ARG $EXPECTED_DB_ARG $TARGET_GUARD_ARG" <<'SCRIPT'
           set -euo pipefail
 
           DEPLOY_PATH="$1"
           DEPLOY_SHA="$2"
           MIN_PHP_VERSION="$3"
+          EXPECTED_CURRENT_SHA="$4"
+          EXPECTED_DB="$5"
+          TARGET_GUARD_B64="$6"
           if [[ "$DEPLOY_PATH" != "/var/www/furimadeck" ]]; then
             echo "Refusing to deploy FurimaDeck outside /var/www/furimadeck." >&2
             exit 1
@@ -138,8 +192,9 @@ jobs:
           test ! -e "$DEPLOY_PATH/public/hot"
           cd "$DEPLOY_PATH"
           test "$(git branch --show-current)" = "main"
-          git status --porcelain
-          test -z "$(git status --porcelain)"
+          test "$(pwd -P)" = "$DEPLOY_PATH"
+          test -z "$(GIT_OPTIONAL_LOCKS=0 git status --porcelain)"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CURRENT_SHA"
           for unit in furimadeck-queue.service furimadeck-scheduler.timer apache2; do
             if ! systemctl is-enabled --quiet "$unit" || ! systemctl is-active --quiet "$unit"; then
               echo "Required production service is not enabled and active: $unit" >&2
@@ -164,6 +219,23 @@ jobs:
             echo "main advanced after this deployment was dispatched; rerun after checking the new commit." >&2
             exit 1
           fi
+          git merge-base --is-ancestor HEAD "$DEPLOY_SHA"
+          COMPOSER_BIN="$(command -v composer)"
+          NPM_BIN="$(command -v npm)"
+          test -x "$COMPOSER_BIN"
+          test -x "$NPM_BIN"
+          test -x "$PHP_BIN"
+          for writable_path in "$DEPLOY_PATH/vendor" "$DEPLOY_PATH/node_modules" "$DEPLOY_PATH/public/build"; do
+            test ! -L "$writable_path"
+          done
+          # Enter maintenance before changing the checkout or database.
+          # No automatic rollback/reopening on failure: the verified backup is the recovery point.
+          sudo -u www-data "$PHP_BIN" artisan down
+          completed=0
+          trap 'if [[ "$completed" != 1 ]]; then echo "Deployment incomplete; recovery decision required. Do not reopen automatically." >&2; fi' EXIT
+          sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
+          # Re-check within maintenance before changing code or data.
+          printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" deploy
           git merge --ff-only "$DEPLOY_SHA"
           for writable_path in "$DEPLOY_PATH/vendor" "$DEPLOY_PATH/node_modules" "$DEPLOY_PATH/public/build"; do
             if [[ -L "$writable_path" ]]; then
@@ -174,11 +246,6 @@ jobs:
               sudo chown -R www-data:www-data "$writable_path"
             fi
           done
-          COMPOSER_BIN="$(command -v composer)"
-          NPM_BIN="$(command -v npm)"
-          test -x "$COMPOSER_BIN"
-          test -x "$NPM_BIN"
-          test -x "$PHP_BIN"
           sudo -u www-data "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
           sudo -u www-data "$NPM_BIN" ci --ignore-scripts
           sudo -u www-data "$NPM_BIN" run build
@@ -190,10 +257,21 @@ jobs:
           sudo -u www-data "$PHP_BIN" artisan config:cache
           sudo -u www-data "$PHP_BIN" artisan route:cache
           sudo -u www-data "$PHP_BIN" artisan view:cache
-          sudo systemctl restart furimadeck-queue.service
-          sudo systemctl restart furimadeck-scheduler.timer
           sudo systemctl reload apache2
-          sudo systemctl is-active --quiet furimadeck-queue.service
-          sudo systemctl is-active --quiet furimadeck-scheduler.timer
           sudo systemctl is-active --quiet apache2
+          sudo -u www-data "$PHP_BIN" artisan up
+          if ! code="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code}' https://furimadeck.kimegami.jp/up)" || [[ "$code" != 200 ]]; then
+            sudo -u www-data "$PHP_BIN" artisan down
+            echo "HTTPS health check failed; application returned to maintenance." >&2
+            exit 1
+          fi
+          if ! sudo systemctl restart furimadeck-queue.service \
+            || ! sudo systemctl restart furimadeck-scheduler.timer \
+            || ! sudo systemctl is-active --quiet furimadeck-queue.service \
+            || ! sudo systemctl is-active --quiet furimadeck-scheduler.timer; then
+            sudo -u www-data "$PHP_BIN" artisan down
+            sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
+            exit 1
+          fi
+          completed=1
           SCRIPT

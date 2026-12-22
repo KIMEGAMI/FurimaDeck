@@ -113,6 +113,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/furimadeck-sales/{sale}/cancel', [FurimaDeckSaleController::class, 'cancel'])->name('furimadeck-sales.cancel');
             Route::patch('/furimadeck-sales/{sale}/status', [FurimaDeckSaleController::class, 'advanceStatus'])->name('furimadeck-sales.status');
             Route::post('/furimadeck-sales/{sale}/return', [FurimaDeckSaleController::class, 'returnSale'])->name('furimadeck-sales.return');
+            Route::patch('/furimadeck-sales/{sale}/return-profit', [FurimaDeckSaleController::class, 'confirmReturnProfit'])->name('furimadeck-sales.return-profit');
             Route::post('/furimadeck-sales/import/yahoo-auctions', [FurimaDeckExternalSalesImportController::class, 'yahooAuctions'])->name('furimadeck-sales.import.yahoo-auctions');
             Route::post('/furimadeck-sales/import/yahoo-auctions/preview', [FurimaDeckExternalSalesImportController::class, 'previewYahoo'])->name('furimadeck-sales.import.yahoo-auctions-preview');
             Route::post('/furimadeck-sales/import/mercari-shops', [FurimaDeckExternalSalesImportController::class, 'mercariShops'])->name('furimadeck-sales.import.mercari-shops');

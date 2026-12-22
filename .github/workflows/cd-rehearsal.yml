@@ -1,0 +1,188 @@
+name: CD rehearsal (no deployment)
+
+on:
+  push:
+    branches:
+      - 'codex/free-beta-r2-20261222'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: furimadeck-cd-rehearsal
+  cancel-in-progress: true
+
+jobs:
+  rehearsal:
+    name: Rehearse free beta release on synthetic MariaDB
+    if: github.ref == 'refs/heads/codex/free-beta-r2-20261222'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+          MARIADB_DATABASE: furimadeck_cd_rehearsal
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Check out validation commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, ctype, curl, dom, exif, fileinfo, gd, mbstring, openssl, pdo_mysql, pdo_sqlite, sqlite3, tokenizer, xml, zip
+          coverage: none
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Set up synthetic configuration (never use production secrets)
+        run: |
+          set -euo pipefail
+          test ! -e .env
+          cat > .env <<'ENV'
+          APP_NAME=FurimaDeck
+          APP_ENV=production
+          APP_KEY=
+          APP_DEBUG=false
+          APP_URL=https://furimadeck-beta.example.test
+          APP_FORCE_HTTPS=true
+          SESSION_SECURE_COOKIE=true
+          DB_CONNECTION=furimadeck
+          FURIMADECK_DB_DRIVER=mysql
+          FURIMADECK_DB_HOST=127.0.0.1
+          FURIMADECK_DB_PORT=3306
+          FURIMADECK_DB_DATABASE=furimadeck_cd_rehearsal
+          FURIMADECK_DB_USERNAME=root
+          FURIMADECK_DB_PASSWORD=
+          FURIMADECK_CUTOVER_ENABLED=true
+          FURIMADECK_PRODUCT_MANAGEMENT_ENABLED=true
+          FURIMADECK_FREE_BETA_ENABLED=true
+          FURIMADECK_DEMO_USER_ENABLED=false
+          FURIMADECK_PRODUCT_IMAGE_DISK=local
+          FURIMADECK_STRIPE_SECRET=
+          FURIMADECK_STRIPE_WEBHOOK_SECRET=
+          FURIMADECK_STRIPE_PRICE_ID=
+          FURIMADECK_STRIPE_PORTAL_CONFIGURATION_ID=
+          CACHE_STORE=array
+          SESSION_DRIVER=file
+          QUEUE_CONNECTION=sync
+          MAIL_MAILER=smtp
+          MAIL_HOST=smtp.resend.com
+          MAIL_PORT=587
+          MAIL_USERNAME=resend
+          MAIL_PASSWORD=synthetic-only-not-a-real-credential
+          MAIL_FROM_ADDRESS=synthetic@example.test
+          ENV
+      - name: Install locked production PHP dependencies
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+      - name: Build locked frontend
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run build
+          test -s public/build/manifest.json
+          test ! -e public/hot
+      - name: Run deployment database and cache steps
+        run: |
+          set -euo pipefail
+          php artisan key:generate --force
+          php artisan optimize:clear
+          php artisan migrate --database=furimadeck --path=database/migrations/furimadeck --force
+          php artisan db:seed --database=furimadeck --class='Database\Seeders\FurimaDeckCategorySeeder' --force
+          php artisan db:seed --database=furimadeck --class='Database\Seeders\FurimaDeckMarketplaceSeeder' --force
+          php artisan furimadeck:check-cutover
+          php artisan config:cache
+          php artisan route:cache
+          php artisan view:cache
+          php artisan furimadeck:check-cutover
+      - name: Verify production workflow syntax and read-only beta target guards
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          lines = Path('.github/workflows/deploy-furimadeck.yml').read_text().splitlines()
+          count = 0
+          for i, line in enumerate(lines):
+              if line.strip() != 'run: |':
+                  continue
+              indent = len(line) - len(line.lstrip()) + 2
+              body = []
+              for item in lines[i+1:]:
+                  if item.strip() and len(item) - len(item.lstrip()) < indent:
+                      break
+                  body.append(item[indent:] if item.strip() else '')
+              subprocess.run(['bash','-n'], input='\n'.join(body)+'\n', text=True, check=True)
+              count += 1
+          assert count >= 5
+          print(f'CD_WORKFLOW_BASH_SYNTAX_OK {count}')
+          PY
+          probe() {
+            php -f /dev/stdin -- "$GITHUB_WORKSPACE" "$1" "$2" < scripts/cd/check-existing-beta-target.php
+          }
+          probe furimadeck_cd_rehearsal preflight
+          probe furimadeck_cd_rehearsal deploy
+          if probe other_db deploy; then exit 1; fi
+          sed -i 's/^FURIMADECK_FREE_BETA_ENABLED=true$/FURIMADECK_FREE_BETA_ENABLED=false/' .env
+          probe furimadeck_cd_rehearsal preflight
+          if probe furimadeck_cd_rehearsal deploy; then exit 1; fi
+          sed -i 's/^FURIMADECK_FREE_BETA_ENABLED=false$/FURIMADECK_FREE_BETA_ENABLED=true/' .env
+          sed -i 's/^FURIMADECK_STRIPE_PRICE_ID=$/FURIMADECK_STRIPE_PRICE_ID=price_synthetic/' .env
+          if probe furimadeck_cd_rehearsal deploy; then exit 1; fi
+          sed -i 's/^FURIMADECK_STRIPE_PRICE_ID=price_synthetic$/FURIMADECK_STRIPE_PRICE_ID=/' .env
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          Illuminate\Support\Facades\DB::connection('furimadeck')->table('users')->insert([
+              'name' => 'Synthetic protected account',
+              'email' => 'cd-protected@example.test',
+              'password' => 'synthetic-not-for-login',
+              'subscription_plan' => 'active',
+              'subscription_status' => 'active',
+              'stripe_subscription_id' => 'sub_synthetic_cd',
+          ]);
+          PHP
+          if probe furimadeck_cd_rehearsal deploy; then exit 1; fi
+          if probe furimadeck_cd_rehearsal preflight; then exit 1; fi
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          Illuminate\Support\Facades\DB::connection('furimadeck')->table('users')->where('email', 'cd-protected@example.test')->delete();
+          PHP
+          probe furimadeck_cd_rehearsal deploy
+          echo "CD_TARGET_GUARDS_REHEARSED"
+      - name: Check local health and confirm locked source unchanged
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8002 > "$RUNNER_TEMP/furimadeck-cd.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          code=''
+          for attempt in $(seq 1 30); do
+            code="$(curl --noproxy '*' -sS --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8002/up || true)"
+            if [[ "$code" == '200' ]]; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [[ "$code" != '200' ]]; then
+            echo "Local health check failed: $code" >&2
+            exit 1
+          fi
+          git diff --exit-code -- composer.json composer.lock package.json package-lock.json
+          echo "CD_REHEARSAL_OK (synthetic only; no SSH, production connection, or real email)"

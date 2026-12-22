@@ -7,6 +7,7 @@ use App\Models\ProductImage;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\EmailVerificationDelivery;
+use App\Services\ProductImageDeletionOutbox;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -119,7 +120,7 @@ class FurimaDeckAccountController extends Controller
         return redirect()->route('furimadeck-account.edit')->with('status', 'monthly-data-deleted');
     }
 
-    public function destroyData(Request $request): RedirectResponse
+    public function destroyData(Request $request, ProductImageDeletionOutbox $deletions): RedirectResponse
     {
         $user = $request->user();
 
@@ -128,11 +129,11 @@ class FurimaDeckAccountController extends Controller
             'confirm_data_deletion' => ['accepted'],
         ]);
 
-        $productImages = $this->productImages($user->id);
         $auctionImages = $this->auctionImages($user->id);
         $importBatchIds = DB::table('import_batches')->where('user_id', $user->id)->pluck('id');
 
-        DB::transaction(function () use ($user, $importBatchIds): void {
+        $outboxIds = DB::transaction(function () use ($user, $importBatchIds, $deletions): array {
+            $outboxIds = $deletions->enqueueImages($this->productImages($user->id), (int) $user->id);
             $this->deleteRowsForUser('accounting_entries', $user->id);
             $this->deleteRowsForUser('accounting_connections', $user->id);
             $this->deleteRowsForUser('ai_usage_logs', $user->id);
@@ -148,15 +149,22 @@ class FurimaDeckAccountController extends Controller
             }
             $this->deleteRowsForUser('products', $user->id);
             $this->deleteRowsForUser('suppliers', $user->id);
+
+            return $outboxIds;
         });
 
-        $this->deleteProductImages($productImages, $user->id);
+        $cleanup = $deletions->processAndQueueRetries($outboxIds);
         $this->deleteAuctionImages($auctionImages);
 
-        return redirect()->route('furimadeck-account.edit')->with('status', 'data-deleted');
+        $response = redirect()->route('furimadeck-account.edit')->with('status', 'data-deleted');
+        if ($cleanup['pending'] > 0) {
+            $response->with('warning', 'データを削除しました。残りの画像削除はバックグラウンドで処理します。');
+        }
+
+        return $response;
     }
 
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, ProductImageDeletionOutbox $deletions): RedirectResponse
     {
         $user = $request->user();
         abort_if($user->isAdmin() || $user->isDemoUser(), 403);
@@ -165,24 +173,35 @@ class FurimaDeckAccountController extends Controller
             'confirm_deletion' => ['accepted'],
         ]);
 
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            $this->productImages($user->id);
+        }
+
         if (! $this->cancelStripeSubscriptionIfNeeded($user)) {
             return back()->withErrors([
                 'password' => '契約状態を安全に確認できないため、アカウント削除を中止しました。時間をおいてもう一度お試しください。',
             ], 'userDeletion');
         }
 
-        $images = $this->productImages($user->id);
         Auth::logout();
-        DB::transaction(function () use ($user): void {
+        $outboxIds = DB::transaction(function () use ($user, $deletions): array {
+            $outboxIds = $deletions->enqueueImages($this->productImages($user->id), (int) $user->id);
             DB::table('sessions')->where('user_id', $user->id)->delete();
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
             $user->delete();
+
+            return $outboxIds;
         });
-        $this->deleteProductImages($images, $user->id);
+        $cleanup = $deletions->processAndQueueRetries($outboxIds);
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        $response = redirect('/');
+        if ($cleanup['pending'] > 0) {
+            $response->with('warning', 'アカウントは削除されました。残りの画像削除はバックグラウンドで処理します。');
+        }
+
+        return $response;
     }
 
     private function cancelStripeSubscriptionIfNeeded(User $user): bool
@@ -273,22 +292,18 @@ class FurimaDeckAccountController extends Controller
     /** @return Collection<int, ProductImage> */
     private function productImages(int $userId): Collection
     {
-        return ProductImage::query()
+        $images = ProductImage::query()
             ->whereHas('product', fn ($query) => $query->where('user_id', $userId))
             ->get(['original_path', 'derived_path', 'storage_disk']);
+
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            foreach ($images as $image) {
+                abort_unless($image->hasOwnedPrivateImagePaths($userId), 409);
+            }
+        }
+
+        return $images;
     }
 
     /** @param Collection<int, ProductImage> $images */
-    private function deleteProductImages(Collection $images, int $userId): void
-    {
-        $images->groupBy(fn (ProductImage $image) => $image->storageDisk())
-            ->each(function (Collection $images, string $disk) use ($userId): void {
-                $paths = $images->flatMap(fn (ProductImage $image) => [$image->original_path, $image->derived_path])
-                    ->filter(fn (?string $path) => is_string($path) && str_starts_with($path, 'products/'.$userId.'/') && ! str_contains($path, '..'))
-                    ->unique()
-                    ->values()
-                    ->all();
-                Storage::disk($disk)->delete($paths);
-            });
-    }
 }

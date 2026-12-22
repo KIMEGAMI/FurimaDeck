@@ -8,24 +8,33 @@ use App\Models\Marketplace;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductImage;
+use App\Models\ProductInventoryEvent;
 use App\Models\Sale;
 use App\Services\AuditLogger;
 use App\Services\FurimaDeckEntitlements;
 use App\Services\MarketplaceFeeService;
+use App\Services\ProductImageDeletionOutbox;
+use App\Services\ProductImageDeletionRecoveryManifest;
 use App\Services\ProductImageProcessor;
+use App\Services\ProductImageStorageException;
+use App\Services\ProductInventoryEventService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class ProductController extends Controller
 {
+    private const PRODUCT_DELETE_BLOCKED_MESSAGE = '出品、販売、会計または補填配賦の履歴がある商品は削除できません。履歴を保護するため、在庫状態を変更してください。';
+
     public function index(Request $request): View
     {
         $filters = $request->validate([
@@ -96,10 +105,14 @@ class ProductController extends Controller
         ]);
     }
 
-    public function showImage(Request $request, Product $product, ProductImage $image, string $variant): BinaryFileResponse
+    public function showImage(Request $request, Product $product, ProductImage $image, string $variant): StreamedResponse
     {
         $this->ensureOwner($request, $product);
         abort_unless($image->product_id === $product->id, 404);
+
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            abort_unless($image->hasOwnedPrivateImagePaths((int) $product->user_id), 404);
+        }
 
         $path = $variant === 'thumbnail' && $image->derived_path !== null
             ? $image->derived_path
@@ -109,7 +122,7 @@ class ProductController extends Controller
         $disk = $image->storageDisk();
         abort_unless(Storage::disk($disk)->exists($path), 404);
 
-        $response = response()->file(Storage::disk($disk)->path($path), [
+        $response = Storage::disk($disk)->response($path, basename($path), [
             'Content-Type' => $image->mime_type,
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -133,34 +146,68 @@ class ProductController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    public function destroyImage(Request $request, Product $product, ProductImage $image): RedirectResponse
+    public function destroyImage(Request $request, Product $product, ProductImage $image, ProductImageDeletionOutbox $deletions): RedirectResponse
     {
         $this->ensureOwner($request, $product);
         abort_unless($image->product_id === $product->id, 404);
-        $paths = array_filter([$image->original_path, $image->derived_path]);
-        $image->delete();
-        Storage::disk($image->storageDisk())->delete($paths);
+        $outboxIds = DB::transaction(function () use ($product, $image, $deletions): array {
+            $lockedImage = ProductImage::query()
+                ->whereKey($image->id)
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if (config('furimadeck_beta.free_beta_enabled', false)) {
+                abort_unless($lockedImage->hasOwnedPrivateImagePaths((int) $product->user_id), 409);
+            }
+            $ids = $deletions->enqueueImages([$lockedImage], (int) $product->user_id);
+            $lockedImage->delete();
+
+            return $ids;
+        });
+        $cleanup = $deletions->processAndQueueRetries($outboxIds);
+        if ($cleanup['pending'] > 0) {
+            return back()->with('warning', '画像の削除要求を保存しました。残りの画像削除はバックグラウンドで処理します。');
+        }
 
         return back()->with('success', '商品画像を削除しました。');
     }
 
-    public function store(Request $request, AuditLogger $auditLogger, ProductImageProcessor $imageProcessor, FurimaDeckEntitlements $entitlements): RedirectResponse
+    public function store(Request $request, AuditLogger $auditLogger, ProductImageProcessor $imageProcessor, FurimaDeckEntitlements $entitlements, ProductImageDeletionOutbox $deletions, ProductImageDeletionRecoveryManifest $recoveryManifest): RedirectResponse
     {
         $validated = $this->validatedProduct($request);
 
-        $product = DB::transaction(function () use ($request, $validated, $imageProcessor, $entitlements): Product {
-            $user = $request->user()->newQuery()->lockForUpdate()->findOrFail($request->user()->id);
-            if (! $entitlements->canCreateProduct($user, $user->products()->count())) {
-                throw ValidationException::withMessages([
-                    'product_limit' => 'Freeプランの商品登録上限に達しています。Premiumにすると登録数の制限がなくなります。',
-                ]);
-            }
-            $product = $request->user()->products()->create($this->productValues($validated));
-            $this->storeAttributeValues($product, $validated['attributes'] ?? []);
-            $this->storeImages($product, $request, $imageProcessor);
+        $freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false);
+        if ($freeBetaEnabled && DB::getDefaultConnection() !== 'furimadeck') {
+            throw new \RuntimeException('無料βの在庫接続設定を確認してください。');
+        }
 
-            return $product;
-        });
+        $uploadedPathsByDisk = [];
+        try {
+            $product = DB::transaction(function () use ($request, $validated, $imageProcessor, &$uploadedPathsByDisk, $entitlements, $freeBetaEnabled): Product {
+                $user = $request->user()->newQuery()->lockForUpdate()->findOrFail($request->user()->id);
+                if (! $entitlements->canCreateProduct($user, $user->products()->count())) {
+                    throw ValidationException::withMessages([
+                        'product_limit' => config('furimadeck_beta.free_beta_enabled', false)
+                            ? '無料βの商品登録上限に達しています。'
+                            : 'Freeプランの商品登録上限に達しています。Premiumにすると登録数の制限がなくなります。',
+                    ]);
+                }
+                $product = $request->user()->products()->create($this->productValues($validated));
+                $this->storeAttributeValues($product, $validated['attributes'] ?? []);
+                $this->storeImages($product, $request, $imageProcessor, $uploadedPathsByDisk);
+                if ($freeBetaEnabled) {
+                    app(ProductInventoryEventService::class)->recordOpening(
+                        $product, $request->user(), 'product', (int) $product->id, now(), '商品登録による初期在庫登録',
+                    );
+                }
+
+                return $product;
+            });
+        } catch (Throwable $exception) {
+            $this->queueUploadedImageCleanup($uploadedPathsByDisk, (int) $request->user()->id, $deletions, $recoveryManifest);
+
+            throw $exception;
+        }
         $auditLogger->log($request->user(), Product::class, $product->id, 'product.created', null, $product->getAttributes(), $request->ip());
 
         return redirect()->route('products.index')->with('success', '商品を登録しました。');
@@ -175,38 +222,92 @@ class ProductController extends Controller
         ]));
     }
 
-    public function update(Request $request, Product $product, AuditLogger $auditLogger, ProductImageProcessor $imageProcessor): RedirectResponse
+    public function update(Request $request, Product $product, AuditLogger $auditLogger, ProductImageProcessor $imageProcessor, ProductImageDeletionOutbox $deletions, ProductImageDeletionRecoveryManifest $recoveryManifest): RedirectResponse
     {
         $this->ensureOwner($request, $product);
         $validated = $this->validatedProduct($request, $product);
 
+        $freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false);
+        if ($freeBetaEnabled && DB::getDefaultConnection() !== 'furimadeck') {
+            throw new \RuntimeException('無料βの在庫接続設定を確認してください。');
+        }
+        if ($freeBetaEnabled && filled($validated['sale']['sold_price'] ?? null)) {
+            throw ValidationException::withMessages(['sale' => '売却は販売記録画面から登録してください。']);
+        }
+
         $before = $product->getAttributes();
-        DB::transaction(function () use ($request, $product, $validated, $imageProcessor): void {
-            $product->update($this->productValues($validated));
-            $this->syncSaleFromProduct($product, $validated['sale'] ?? []);
-            $this->storeAttributeValues($product, $validated['attributes'] ?? []);
-            $this->storeImages($product, $request, $imageProcessor);
-        });
+        $uploadedPathsByDisk = [];
+        try {
+            DB::transaction(function () use ($request, $product, $validated, $imageProcessor, &$uploadedPathsByDisk, $freeBetaEnabled): void {
+                $target = $freeBetaEnabled
+                    ? Product::query()->where('user_id', $request->user()->id)->lockForUpdate()->findOrFail($product->id)
+                    : $product;
+                $events = $freeBetaEnabled ? app(ProductInventoryEventService::class) : null;
+                $purchaseBefore = $events?->purchaseInfoSnapshot($target);
+                if ($freeBetaEnabled && count($request->file('images', [])) > 0 && $target->images()->count() + count($request->file('images', [])) > min(
+                    (int) config('furimadeck.product_images.max_count'),
+                    (int) config('furimadeck_beta.product_image_max_count'),
+                )) {
+                    throw ValidationException::withMessages(['images' => '商品画像は既存分を含めて上限までしか登録できません。']);
+                }
+                $target->update($this->productValues($validated));
+                if ($events !== null && $purchaseBefore !== $events->purchaseInfoSnapshot($target)) {
+                    if ($target->validSales()->exists()) {
+                        throw ValidationException::withMessages(['purchase_unit_cost' => '販売履歴がある商品の仕入情報は変更できません。']);
+                    }
+                    $events->recordPurchaseInfoChange($target, $request->user(), $purchaseBefore, '商品管理画面で仕入情報を更新');
+                }
+                if (! $freeBetaEnabled) {
+                    $this->syncSaleFromProduct($target, $validated['sale'] ?? []);
+                }
+                $this->storeAttributeValues($target, $validated['attributes'] ?? []);
+                $this->storeImages($target, $request, $imageProcessor, $uploadedPathsByDisk);
+            });
+        } catch (Throwable $exception) {
+            $this->queueUploadedImageCleanup($uploadedPathsByDisk, (int) $request->user()->id, $deletions, $recoveryManifest);
+
+            throw $exception;
+        }
         $auditLogger->log($request->user(), Product::class, $product->id, 'product.updated', $before, $product->fresh()->getAttributes(), $request->ip());
 
         return redirect()->route('products.index')->with('success', '商品を更新しました。');
     }
 
-    public function destroy(Request $request, Product $product, AuditLogger $auditLogger): RedirectResponse
+    public function destroy(Request $request, Product $product, AuditLogger $auditLogger, ProductImageDeletionOutbox $deletions): RedirectResponse
     {
         $this->ensureOwner($request, $product);
         $request->validate(['confirm_deletion' => ['accepted']]);
-        if ($product->listings()->exists() || $product->sales()->exists()) {
-            return back()->with('error', '出品または販売履歴がある商品は削除できません。履歴を保護するため、在庫状態を変更してください。');
+        if ($this->hasProtectedProductHistory($product)) {
+            return back()->with('error', self::PRODUCT_DELETE_BLOCKED_MESSAGE);
         }
 
         $before = $product->getAttributes();
-        $images = $product->images()->get();
-        DB::transaction(fn () => $product->delete());
-        $this->deleteImageFiles($images);
+        $outboxIds = DB::transaction(function () use ($request, $product, $deletions): array {
+            $lockedProduct = Product::query()
+                ->whereKey($product->id)
+                ->where('user_id', $request->user()->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($this->hasProtectedProductHistory($lockedProduct)) {
+                throw ValidationException::withMessages([
+                    'confirm_deletion' => self::PRODUCT_DELETE_BLOCKED_MESSAGE,
+                ]);
+            }
+            $images = $lockedProduct->images()->get();
+            $ids = $deletions->enqueueImages($images, (int) $lockedProduct->user_id);
+            $lockedProduct->delete();
+
+            return $ids;
+        });
+        $cleanup = $deletions->processAndQueueRetries($outboxIds);
         $auditLogger->log($request->user(), Product::class, $product->id, 'product.deleted', $before, null, $request->ip());
 
-        return redirect()->route('products.index')->with('success', '商品を削除しました。');
+        return redirect()->route('products.index')->with(
+            $cleanup['pending'] > 0 ? 'warning' : 'success',
+            $cleanup['pending'] > 0
+                ? '商品を削除しました。残りの画像削除はバックグラウンドで処理します。'
+                : '商品を削除しました。',
+        );
     }
 
     /** @return array<string, mixed> */
@@ -234,8 +335,16 @@ class ProductController extends Controller
     /** @return array<string, mixed> */
     private function validatedProduct(Request $request, ?Product $product = null): array
     {
-        $maxImages = (int) config('furimadeck.product_images.max_count');
-        $maxImageSize = (int) config('furimadeck.product_images.max_size_kilobytes');
+        $freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false);
+        $configuredMaxImages = (int) config('furimadeck.product_images.max_count');
+        $maxImages = $freeBetaEnabled
+            ? min($configuredMaxImages, (int) config('furimadeck_beta.product_image_max_count'))
+            : $configuredMaxImages;
+        $configuredMaxImageBytes = (int) config('furimadeck.product_images.max_size_kilobytes') * 1024;
+        $maxImageBytes = $freeBetaEnabled
+            ? min($configuredMaxImageBytes, (int) config('furimadeck_beta.product_image_max_size_bytes'))
+            : $configuredMaxImageBytes;
+        $maxImageSize = (int) ceil($maxImageBytes / 1024);
         $remainingImageSlots = max(0, $maxImages - ($product?->images()->count() ?? 0));
 
         $validated = $request->validate([
@@ -249,6 +358,7 @@ class ProductController extends Controller
             'description_base' => ['nullable', 'string', 'max:10000'],
             'purchase_date' => ['nullable', 'date'],
             'purchase_unit_cost' => ['required', 'integer', 'min:0'],
+            ...($freeBetaEnabled ? ['purchase_info_confirmed' => ['sometimes', 'boolean']] : []),
             'purchase_shipping_cost' => ['nullable', 'integer', 'min:0'],
             'other_purchase_expense' => ['nullable', 'integer', 'min:0'],
             'supplier_id' => [
@@ -270,7 +380,16 @@ class ProductController extends Controller
             'attributes.*.id' => ['required_with:attributes', 'integer'],
             'attributes.*.value_text' => ['nullable', 'string', 'max:1000'],
             'images' => ['nullable', 'array', 'max:'.$remainingImageSlots],
-            'images.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxImageSize],
+            'images.*' => [
+                'required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxImageSize,
+                function ($attribute, $value, $fail) use ($freeBetaEnabled, $maxImageBytes): void {
+                    if ($freeBetaEnabled
+                        && $value instanceof UploadedFile
+                        && $value->getSize() > $maxImageBytes) {
+                        $fail('画像1枚の容量は上限を超えています。');
+                    }
+                },
+            ],
         ]);
 
         $this->validateAttributeOwnership($validated);
@@ -361,26 +480,93 @@ class ProductController extends Controller
         }
     }
 
-    private function storeImages(Product $product, Request $request, ProductImageProcessor $imageProcessor): void
+    private function hasProtectedProductHistory(Product $product): bool
+    {
+        if (config('furimadeck_beta.free_beta_enabled', false)
+            && ProductInventoryEvent::query()->where('product_id', $product->id)->where('user_id', $product->user_id)->exists()) {
+            return true;
+        }
+
+        if ($product->listings()->exists() || $product->sales()->exists()) {
+            return true;
+        }
+
+        $connection = DB::connection();
+
+        if ($connection->getSchemaBuilder()->hasTable('accounting_entries')
+            && $connection->table('accounting_entries')->where('product_id', $product->id)->exists()) {
+            return true;
+        }
+
+        return $connection->getSchemaBuilder()->hasTable('marketplace_balance_adjustment_allocations')
+            && $connection->table('marketplace_balance_adjustment_allocations')
+                ->where('product_id', $product->id)
+                ->exists();
+    }
+
+    private function queueUploadedImageCleanup(array $pathsByDisk, int $userId, ProductImageDeletionOutbox $deletions, ProductImageDeletionRecoveryManifest $recoveryManifest): void
+    {
+        if ($pathsByDisk === []) {
+            return;
+        }
+
+        try {
+            $ids = DB::transaction(
+                fn (): array => $deletions->enqueuePathsByDisk($pathsByDisk, $userId),
+            );
+            $deletions->processAndQueueRetries($ids);
+        } catch (Throwable $exception) {
+            Log::warning('Product image deletion outbox was unavailable; attempting immediate cleanup.', [
+                'disk_count' => count($pathsByDisk),
+                'object_count' => array_sum(array_map('count', $pathsByDisk)),
+                'error_class' => $exception::class,
+            ]);
+            $failedPaths = $deletions->deletePathsBestEffort($pathsByDisk, $userId);
+            if ($failedPaths !== []) {
+                try {
+                    $retainedCount = $recoveryManifest->retainFailedPaths($failedPaths, $userId);
+                    Log::warning('Product image recovery manifest retained pending object deletions.', [
+                        'object_count' => $retainedCount,
+                    ]);
+                } catch (Throwable $manifestException) {
+                    Log::error('Product image recovery manifest could not retain pending object deletions.', [
+                        'object_count' => array_sum(array_map('count', $failedPaths)),
+                        'error_class' => $manifestException::class,
+                    ]);
+                }
+            }
+        }
+    }
+
+    private function storeImages(Product $product, Request $request, ProductImageProcessor $imageProcessor, array &$uploadedPathsByDisk): void
     {
         $files = $request->file('images', []);
+        if ($files === []) {
+            return;
+        }
+
         $position = (int) $product->images()->max('position') + 1;
-        $createdPaths = [];
+        $disk = ProductImage::privateStorageDisk();
 
         try {
             foreach ($files as $file) {
                 $image = $imageProcessor->process($file, (int) $product->user_id);
-                $createdPaths[] = $image['original_path'];
-                $createdPaths[] = $image['derived_path'];
+                $uploadedPathsByDisk[$disk][] = $image['original_path'];
+                $uploadedPathsByDisk[$disk][] = $image['derived_path'];
 
                 $product->images()->create([
                     ...$image,
-                    'storage_disk' => ProductImage::PRIVATE_STORAGE_DISK,
+                    'storage_disk' => $disk,
                     'position' => $position++,
                 ]);
             }
         } catch (Throwable $exception) {
-            Storage::disk(ProductImage::PRIVATE_STORAGE_DISK)->delete(array_filter($createdPaths));
+            if ($exception instanceof ProductImageStorageException) {
+                $uploadedPathsByDisk[$exception->disk] = array_merge(
+                    $uploadedPathsByDisk[$exception->disk] ?? [],
+                    $exception->objectKeys,
+                );
+            }
 
             throw $exception;
         }
@@ -389,16 +575,6 @@ class ProductController extends Controller
     private function isProductImagePath(string $path, int $userId): bool
     {
         return str_starts_with($path, 'products/'.$userId.'/') && ! str_contains($path, '..');
-    }
-
-    /** @param iterable<ProductImage> $images */
-    private function deleteImageFiles(iterable $images): void
-    {
-        collect($images)
-            ->groupBy(fn (ProductImage $image) => $image->storageDisk())
-            ->each(function ($images, string $disk): void {
-                Storage::disk($disk)->delete($images->flatMap(fn (ProductImage $image) => [$image->original_path, $image->derived_path])->filter()->all());
-            });
     }
 
     private function ensureOwner(Request $request, Product $product): void

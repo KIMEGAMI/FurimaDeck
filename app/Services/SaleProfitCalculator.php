@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Sale;
 use InvalidArgumentException;
 
 class SaleProfitCalculator
@@ -11,6 +12,21 @@ class SaleProfitCalculator
      */
     public function calculate(array $amounts): int
     {
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            foreach (['sold_price', 'cost_basis', 'sales_fee', 'shipping_fee'] as $key) {
+                if (! array_key_exists($key, $amounts) || $this->amount($amounts, $key) > Sale::MAX_DATABASE_UNSIGNED_INTEGER) {
+                    throw new SaleProfitOutOfRangeException('販売金額または費用が保存可能範囲を超えています。');
+                }
+            }
+
+            $profit = $amounts['sold_price'] - $amounts['cost_basis'] - $amounts['sales_fee'] - $amounts['shipping_fee'];
+            if ($profit < Sale::MIN_DATABASE_SIGNED_INTEGER || $profit > Sale::MAX_DATABASE_SIGNED_INTEGER) {
+                throw new SaleProfitOutOfRangeException('利益計算結果が保存可能範囲を超えています。');
+            }
+
+            return $profit;
+        }
+
         $soldPrice = $this->amount($amounts, 'sold_price');
 
         return $soldPrice - array_sum([

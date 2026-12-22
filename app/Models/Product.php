@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
+    public const UNITS_PER_PRODUCT_ID = 1;
+
     private const MINUTES_PER_HOUR = 60;
 
     private const MINUTES_PER_DAY = 1440;
@@ -77,6 +79,7 @@ class Product extends Model
         'description_base',
         'purchase_date',
         'purchase_unit_cost',
+        'purchase_info_confirmed',
         'purchase_quantity',
         'quantity_available',
         'purchase_shipping_cost',
@@ -96,6 +99,7 @@ class Product extends Model
         return [
             'purchase_date' => 'date',
             'purchase_unit_cost' => 'integer',
+            'purchase_info_confirmed' => 'boolean',
             'purchase_quantity' => 'integer',
             'quantity_available' => 'integer',
             'purchase_shipping_cost' => 'integer',

@@ -105,6 +105,11 @@ jobs:
           FURIMADECK_DB_DATABASE: ${{ github.workspace }}/storage/framework/testing/furimadeck-e2e.sqlite
         run: npm run test:e2e
 
+      - name: Validate Composer manifest and lock
+        run: composer validate --strict --no-check-publish
+
+      - name: Check PHP syntax
+        run: find app config database/migrations routes tests bootstrap -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
       - name: Check PHP code style
         run: vendor/bin/pint --test
 

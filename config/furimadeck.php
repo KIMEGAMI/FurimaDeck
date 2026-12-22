@@ -3,7 +3,50 @@
 return [
     'cutover_enabled' => env('FURIMADECK_CUTOVER_ENABLED', false),
     'product_management_enabled' => env('FURIMADECK_PRODUCT_MANAGEMENT_ENABLED', false),
+    'listing_choices' => [
+        'shipping_methods' => [
+            'yahoo_flea_market' => [
+                'おてがる配送（ヤマト運輸）',
+                'おてがる配送（日本郵便）',
+                'おまかせ配送',
+            ],
+            'yahoo_auctions' => [
+                'おてがる配送（宅急便）',
+                'おてがる配送（ゆうパック）',
+                'その他の配送方法',
+            ],
+            'rakuma' => [
+                'かんたんラクマパック（ヤマト運輸）',
+                'かんたんラクマパック（日本郵便）',
+                'その他の配送方法',
+            ],
+            'mercari' => [
+                'らくらくメルカリ便',
+                'ゆうゆうメルカリ便',
+                'その他の配送方法',
+            ],
+            'other' => [
+                '宅配便',
+                '郵便',
+                'その他',
+            ],
+        ],
+        'dispatch_days' => [
+            0 => '当日',
+            1 => '1日',
+            2 => '2日',
+            3 => '3日',
+            4 => '4日',
+            5 => '5日',
+            6 => '6日',
+            7 => '7日',
+        ],
+    ],
     'product_images' => [
+        'disk' => env('FURIMADECK_PRODUCT_IMAGE_DISK'),
+        'allowed_disks' => ['local', 'furimadeck_r2_dev', 'furimadeck_r2'],
+        'deletion_retry_backoff_seconds' => [30, 120, 300],
+
         'max_count' => env('FURIMADECK_PRODUCT_IMAGE_MAX_COUNT', 10),
         'max_size_kilobytes' => env('FURIMADECK_PRODUCT_IMAGE_MAX_SIZE_KILOBYTES', 2048),
         'max_dimension' => env('FURIMADECK_PRODUCT_IMAGE_MAX_DIMENSION', 2000),

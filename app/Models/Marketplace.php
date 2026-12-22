@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Marketplace extends Model
 {
+    public const CODE_YAHOO_FLEA_MARKET = 'yahoo_flea_market';
+
     public const FEE_TYPES = [
         'percentage',
         'fixed',

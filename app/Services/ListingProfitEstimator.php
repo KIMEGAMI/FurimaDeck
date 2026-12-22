@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Models\Sale;
 use InvalidArgumentException;
+use RuntimeException;
 
 class ListingProfitEstimator
 {
@@ -41,5 +43,21 @@ class ListingProfitEstimator
         }
 
         return $basisPoints;
+    }
+
+    public function estimateForFreeBeta(int $listingPrice, string $feeRate): array
+    {
+        if ($listingPrice < 0) {
+            throw new InvalidArgumentException('Listing price must be a non-negative integer.');
+        }
+
+        $feeBasisPoints = $this->feeRateBasisPoints($feeRate);
+        $salesFee = intdiv($listingPrice * $feeBasisPoints, 10000);
+        $profit = $listingPrice - $salesFee;
+        if ($profit < Sale::MIN_DATABASE_SIGNED_INTEGER || $profit > Sale::MAX_DATABASE_SIGNED_INTEGER) {
+            throw new RuntimeException('出品時利益がデータベースの保存可能範囲を超えています。販売価格・販売手数料を確認してください。');
+        }
+
+        return ['expected_profit' => $profit];
     }
 }

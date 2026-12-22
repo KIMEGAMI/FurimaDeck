@@ -46,6 +46,7 @@ class FurimaDeckCutoverCheckTest extends TestCase
         config()->set('mail.mailers.smtp.password', 'configured');
         config()->set('furimadeck.cutover_enabled', true);
         config()->set('furimadeck.product_management_enabled', true);
+        config()->set('furimadeck_beta.free_beta_enabled', false);
         config()->set('furimadeck.billing.stripe_secret', $this->stripeSecretFor('live'));
         config()->set('furimadeck.billing.stripe_webhook_secret', 'whsec_configured');
         config()->set('furimadeck.billing.stripe_price_id', 'price_furimadeck_980');
@@ -80,6 +81,60 @@ class FurimaDeckCutoverCheckTest extends TestCase
         $exitCode = Artisan::call('furimadeck:check-cutover');
 
         $this->assertSame(0, $exitCode, Artisan::output());
+    }
+
+    public function test_free_beta_passes_without_stripe_configuration_or_requests(): void
+    {
+        $this->enableFreeBetaWithoutStripe();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+
+        $this->artisan('furimadeck:check-cutover')->assertSuccessful();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_free_beta_rejects_stripe_configuration_without_requests(): void
+    {
+        $this->enableFreeBetaWithoutStripe();
+        config()->set('furimadeck.billing.stripe_secret', $this->stripeSecretFor('live'));
+        config()->set('furimadeck.billing.stripe_webhook_secret', 'whsec_configured');
+        config()->set('furimadeck.billing.stripe_price_id', 'price_configured');
+        config()->set('furimadeck.billing.stripe_portal_configuration_id', 'bpc_configured');
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+
+        $this->artisan('furimadeck:check-cutover')
+            ->expectsOutput('NG: 無料βの専用環境ではFurimaDeckのstripe_secretを設定しないでください。')
+            ->expectsOutput('NG: 無料βの専用環境ではFurimaDeckのstripe_webhook_secretを設定しないでください。')
+            ->expectsOutput('NG: 無料βの専用環境ではFurimaDeckのstripe_price_idを設定しないでください。')
+            ->expectsOutput('NG: 無料βの専用環境ではFurimaDeckのstripe_portal_configuration_idを設定しないでください。')
+            ->assertExitCode(1);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_free_beta_still_requires_production_mail_configuration(): void
+    {
+        $this->enableFreeBetaWithoutStripe();
+        config()->set('mail.default', 'log');
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+
+        $this->artisan('furimadeck:check-cutover')
+            ->expectsOutput('NG: 本番メールはResend（APIまたはsmtp.resend.com:587）に設定してください。')
+            ->assertExitCode(1);
+
+        Http::assertNothingSent();
+    }
+
+    private function enableFreeBetaWithoutStripe(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+
+        foreach (['stripe_secret', 'stripe_webhook_secret', 'stripe_price_id', 'stripe_portal_configuration_id'] as $setting) {
+            config()->set('furimadeck.billing.'.$setting, null);
+        }
     }
 
     public function test_it_fails_when_the_application_default_connection_is_not_furimadeck(): void

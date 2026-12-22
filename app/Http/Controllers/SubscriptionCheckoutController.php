@@ -15,6 +15,10 @@ class SubscriptionCheckoutController extends Controller
 {
     public function __invoke(Request $request): RedirectResponse
     {
+        if ((bool) config('furimadeck_beta.free_beta_enabled', false)) {
+            return redirect()->route('subscriptions.index')->with('error', '無料β期間中は新規の有料申込みを受け付けていません。');
+        }
+
         $request->validate([
             'billing_terms_confirmed' => ['accepted'],
         ], [

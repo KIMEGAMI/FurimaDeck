@@ -15,6 +15,10 @@ class FurimaDeckEntitlements
 
     public function productLimit(User $user): ?int
     {
+        if (config('furimadeck_beta.free_beta_enabled')) {
+            return (int) config('furimadeck_beta.product_limit');
+        }
+
         if ($user->hasActiveSubscription()) {
             return null;
         }

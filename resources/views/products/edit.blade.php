@@ -8,6 +8,9 @@
             <form method="POST" enctype="multipart/form-data" action="{{ route('products.update', $product) }}" class="rounded-lg bg-white p-6 shadow">
                 @csrf @method('PUT')
                 @include('products.partials.form')
+                @if (config('furimadeck_beta.free_beta_enabled', false))
+                    <a href="{{ route('furimadeck-sales.create', ['product_id' => $product->id]) }}" class="mt-6 inline-flex rounded bg-cyan-600 px-5 py-3 font-black text-white">売却を記録</a>
+                @else
                 <section class="mt-6 rounded-xl border border-cyan-200 bg-cyan-50 p-5">
                     <h3 class="text-lg font-black text-slate-900">販売情報</h3>
                     <p class="mt-1 text-sm font-semibold text-slate-700">売れた時だけ入力してください。売値を入力するとSOLDになり、仕入れ値・手数料・送料を引いた利益を計算します。</p>
@@ -18,6 +21,7 @@
                         <label class="text-sm font-bold text-slate-700">送料（任意）<input name="sale[shipping_fee]" type="number" min="0" value="{{ old('sale.shipping_fee', $sale?->shipping_fee ?? 0) }}" class="mt-1 w-full rounded border-slate-300 text-slate-900"></label>
                     </div>
                 </section>
+                @endif
                 <button class="mt-6 rounded bg-cyan-600 px-5 py-3 font-black text-white">更新する</button>
             </form>
             <script>

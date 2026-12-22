@@ -168,4 +168,83 @@ class FurimaDeckPremiumMiddlewareTest extends TestCase
             ->assertSee('"id":'.$leaf->id, false)
             ->assertSee('詳細カテゴリがある場合は次の選択欄が表示されます。');
     }
+
+    public function test_free_beta_product_limit_is_per_user_and_accepts_the_hundredth_only(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        config()->set('furimadeck_beta.product_limit', 100);
+
+        $user = User::factory()->create([
+            'email_verified_at' => now(),
+            'subscription_plan' => User::SUBSCRIPTION_INACTIVE,
+        ]);
+        $otherUser = User::factory()->create([
+            'email_verified_at' => now(),
+            'subscription_plan' => User::SUBSCRIPTION_INACTIVE,
+        ]);
+        $categoryId = $this->activeCategoryId();
+
+        foreach ([[$user, 99], [$otherUser, 100]] as [$account, $existingCount]) {
+            for ($number = 1; $number <= $existingCount; $number++) {
+                $account->products()->create([
+                    'internal_sku' => 'BETA-LIMIT-'.$account->id.'-'.$number,
+                    'product_name' => 'β上限確認商品'.$number,
+                    'category_id' => $categoryId,
+                    'condition' => 'used',
+                    'purchase_unit_cost' => 0,
+                    'purchase_quantity' => 1,
+                    'quantity_available' => 1,
+                    'inventory_status' => 'in_stock',
+                ]);
+            }
+        }
+
+        $payload = fn (string $sku): array => [
+            'internal_sku' => $sku,
+            'product_name' => 'β上限HTTP登録商品',
+            'category_id' => $categoryId,
+            'condition' => 'used',
+            'purchase_unit_cost' => 0,
+            'purchase_quantity' => 1,
+            'quantity_available' => 1,
+            'inventory_status' => 'in_stock',
+        ];
+
+        $this->assertSame(99, $user->products()->count());
+        $this->assertSame(100, $otherUser->products()->count());
+
+        $this->actingAs($user)
+            ->post(route('products.store'), $payload('BETA-LIMIT-OWNER-100'))
+            ->assertRedirect(route('products.index'));
+
+        $this->assertSame(100, $user->products()->count());
+        $this->assertSame(100, $otherUser->products()->count());
+        $this->assertDatabaseHas('products', [
+            'user_id' => $user->id,
+            'internal_sku' => 'BETA-LIMIT-OWNER-100',
+        ], 'furimadeck');
+
+        $this->actingAs($user)
+            ->from(route('products.create'))
+            ->post(route('products.store'), $payload('BETA-LIMIT-OWNER-101'))
+            ->assertRedirect(route('products.create'))
+            ->assertSessionHasErrors('product_limit');
+
+        $this->assertSame(100, $user->products()->count());
+        $this->assertSame(100, $otherUser->products()->count());
+        $this->assertDatabaseMissing('products', [
+            'user_id' => $user->id,
+            'internal_sku' => 'BETA-LIMIT-OWNER-101',
+        ], 'furimadeck');
+    }
+
+    private function activeCategoryId(): int
+    {
+        return (int) ProductCategory::query()->create([
+            'name' => '合成テスト分類',
+            'slug' => 'premium-test-category',
+            'sort_order' => 0,
+            'is_active' => true,
+        ])->id;
+    }
 }
