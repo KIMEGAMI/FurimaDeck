@@ -23,14 +23,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object package.json)" = 828954aed96230da784dab16850f454716578af3
-          test "$(git hash-object package-lock.json)" = 7cfed4c1e961f0f7de78e11db2f33cebae29cd25
+          echo "MANIFEST_TREE $(git rev-parse HEAD:package.json)"
+          echo "LOCK_TREE $(git rev-parse HEAD:package-lock.json)"
+          echo "MANIFEST_WORKTREE $(git hash-object package.json)"
+          echo "LOCK_WORKTREE $(git hash-object package-lock.json)"
+          test "$(git rev-parse HEAD:package.json)" = 828954aed96230da784dab16850f454716578af3
+          test "$(git rev-parse HEAD:package-lock.json)" = 7cfed4c1e961f0f7de78e11db2f33cebae29cd25
+          git diff --quiet HEAD -- package.json package-lock.json
           cp package-lock.json "$RUNNER_TEMP/furima-original-node.lock"
           export npm_config_cache="$RUNNER_TEMP/furima-npm-cache"
           npm --version
           npm audit fix --package-lock-only --ignore-scripts --no-fund --registry=https://registry.npmjs.org
           npm audit --audit-level=high --registry=https://registry.npmjs.org
-          test "$(git hash-object package.json)" = 828954aed96230da784dab16850f454716578af3
+          git diff --quiet HEAD -- package.json
           test "$(git diff --name-only)" = package-lock.json
           test ! -d node_modules
           git diff --check
