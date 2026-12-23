@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use RuntimeException;
 
@@ -49,7 +50,7 @@ class ProductCsvPreviewService
     ];
 
     /** @return array{headers: array<int, string>, rows: array<int, array{row_number: int, values: array<string, string>, errors: array<int, string>}>} */
-    public function preview(UploadedFile $file): array
+    public function preview(UploadedFile $file, ?User $user = null, bool $formFormat = false): array
     {
         $contents = $this->encoding->toUtf8($file);
         $handle = fopen('php://temp', 'r+b');
@@ -70,6 +71,15 @@ class ProductCsvPreviewService
 
             $headers = array_map(fn ($header) => trim((string) $header), $headers);
             $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', $headers[0]) ?? $headers[0];
+            // A current-format header must also work when the browser omits the hidden flag.
+            // A partial header containing category_path is unambiguously current format.
+            $formFormat = $formFormat
+                || in_array('category_path', $headers, true)
+                || (count($headers) === count(ProductCsvSchema::FORM_HEADERS)
+                    && array_diff(ProductCsvSchema::FORM_HEADERS, $headers) === []);
+            if ($formFormat && array_diff($headers, ProductCsvSchema::FORM_HEADERS) !== []) {
+                throw new RuntimeException('現行商品CSVに未対応の列があります。CSVヘッダの説明を確認してください。');
+            }
             $legacyProductCsv = count(array_intersect($headers, ['product_id', 'management_id', '商品ID', '管理ID'])) > 0;
             $headers = array_map(
                 fn (string $header) => self::HEADER_ALIASES[$header] ?? ($header === self::PRODUCT_ID_HEADER ? self::LEGACY_PRODUCT_ID_HEADER : $header),
@@ -78,7 +88,7 @@ class ProductCsvPreviewService
             if (count($headers) !== count(array_unique($headers))) {
                 throw new RuntimeException('CSVヘッダーに重複があります。');
             }
-            $unexpectedHeaders = array_diff($headers, [...self::REQUIRED_HEADERS, ...self::OPTIONAL_HEADERS]);
+            $unexpectedHeaders = array_diff($headers, [...self::REQUIRED_HEADERS, ...self::OPTIONAL_HEADERS, ...($formFormat ? ProductCsvSchema::FORM_HEADERS : [])]);
             if ($unexpectedHeaders !== []) {
                 throw new RuntimeException('未対応の列があります: '.implode(', ', $unexpectedHeaders));
             }
@@ -105,6 +115,16 @@ class ProductCsvPreviewService
 
                 $values = array_combine($headers, array_map(fn ($value) => trim((string) $value), array_pad($row, count($headers), '')));
                 if ($values === false || collect($values)->every(fn (string $value) => $value === '')) {
+                    continue;
+                }
+                if ($formFormat) {
+                    [$values, $errors] = app(ProductCsvFormRows::class)->prepare($values, $user ?? throw new RuntimeException('利用者を確認できません。'));
+                    $rows[] = ['row_number' => $rowNumber, 'values' => $values, 'errors' => $errors];
+                    $sku = $values['internal_sku'] ?? '';
+                    if ($sku !== '') {
+                        $skuRows[$sku][] = array_key_last($rows);
+                    }
+
                     continue;
                 }
                 if ($legacyProductCsv) {

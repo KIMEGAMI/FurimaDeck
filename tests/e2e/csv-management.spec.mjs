@@ -291,9 +291,9 @@ test('product list search filters by product name', async ({ page }) => {
 
   await page.goto('/products/import');
   const csv = [
-    'internal_sku,product_name,condition,purchase_unit_cost,purchase_quantity,quantity_available,inventory_status',
-    'E2E-SEARCH-A,検索対象商品A,used,700,1,1,in_stock',
-    'E2E-SEARCH-B,検索対象商品B,used,900,1,1,in_stock',
+    'internal_sku,product_name,condition,category_path,purchase_unit_cost,sale_state',
+    'E2E-SEARCH-A,検索対象商品A,used,,700,stock',
+    'E2E-SEARCH-B,検索対象商品B,used,,900,stock',
   ].join('\n');
   await page.locator('form[action*="/products/import/preview"] input[type="file"]').setInputFiles({
     name: 'e2e-search.csv',
@@ -336,8 +336,8 @@ test('product CSV import stops at preview before commit', async ({ page }) => {
 
   await page.goto('/products/import');
   const csv = [
-    'internal_sku,product_name,condition,purchase_unit_cost,purchase_quantity,quantity_available,inventory_status',
-    'E2E-CSV-001,CSVプレビュー商品,used,900,1,1,in_stock',
+    'internal_sku,product_name,condition,category_path,purchase_unit_cost,sale_state',
+    'E2E-CSV-001,CSVプレビュー商品,used,,900,stock',
   ].join('\n');
   await page.locator('form[action*="/products/import/preview"] input[type="file"]').setInputFiles({
     name: 'e2e-product.csv',
@@ -359,8 +359,8 @@ test('product CSV preview can be committed after review', async ({ page }) => {
 
   await page.goto('/products/import');
   const csv = [
-    'internal_sku,product_name,condition,purchase_unit_cost,purchase_quantity,quantity_available,inventory_status',
-    'E2E-CSV-COMMIT-001,CSV確定登録商品,used,1500,1,1,in_stock',
+    'internal_sku,product_name,condition,category_path,purchase_unit_cost,sale_state',
+    'E2E-CSV-COMMIT-001,CSV確定登録商品,used,,1500,stock',
   ].join('\n');
   await page.locator('form[action*="/products/import/preview"] input[type="file"]').setInputFiles({
     name: 'e2e-product-commit.csv',

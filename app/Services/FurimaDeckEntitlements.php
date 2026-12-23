@@ -37,6 +37,20 @@ class FurimaDeckEntitlements
         }
     }
 
+    /** @return array{limit: ?int, count: int, remaining: ?int, exceeded: bool} */
+    public function productCapacity(User $user, int $additional = 0): array
+    {
+        $limit = $this->productLimit($user);
+        $count = $user->products()->count();
+
+        return [
+            'limit' => $limit,
+            'count' => $count,
+            'remaining' => $limit === null ? null : max(0, $limit - $count),
+            'exceeded' => $additional > 0 && $limit !== null && $count + $additional > $limit,
+        ];
+    }
+
     public function productLimit(User $user): ?int
     {
         if (config('furimadeck_beta.free_beta_enabled')) {

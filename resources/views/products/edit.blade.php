@@ -52,12 +52,7 @@
                 });
                 if (saleMarketplace?.value && !saleFeeRate.value) saleMarketplace.dispatchEvent(new Event('change'));
             </script>
-            <form method="POST" action="{{ route('products.destroy', $product) }}" class="mt-4 border-t border-red-200 pt-4">
-                @csrf @method('DELETE')
-                <label class="flex items-start gap-2 text-sm font-bold text-red-900"><input name="confirm_deletion" value="1" type="checkbox" required class="mt-1">この商品と登録済み画像を削除することを確認しました。</label>
-                @error('confirm_deletion')<p class="mt-2 text-sm font-bold text-red-700">{{ $message }}</p>@enderror
-                <button class="mt-4 rounded bg-red-700 px-4 py-2 font-bold text-white hover:bg-red-800">商品を削除</button>
-            </form>
+            @include('products.partials.permanent-deletion')
         </div>
     </div>
 </x-app-layout>

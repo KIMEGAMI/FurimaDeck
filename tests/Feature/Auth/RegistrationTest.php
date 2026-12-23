@@ -16,6 +16,7 @@ class RegistrationTest extends TestCase
 
     public function test_registration_screen_can_be_rendered(): void
     {
+        $this->withoutVite();
         $response = $this->get('/register');
 
         $response->assertStatus(200);
@@ -167,11 +168,11 @@ class RegistrationTest extends TestCase
         ]);
     }
 
-    public function test_verified_existing_user_cannot_register_again(): void
+    public function test_verified_existing_email_returns_registration_error(): void
     {
         Notification::fake();
 
-        User::factory()->create([
+        $user = User::factory()->create([
             'email' => 'registered@example.com',
             'password' => 'password',
         ]);
@@ -187,10 +188,44 @@ class RegistrationTest extends TestCase
 
         $this->assertGuest();
         $response
-            ->assertRedirect(route('verification.notice', absolute: false))
-            ->assertSessionHas('status', 'verification-link-requested');
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors(['email' => 'このメールアドレスは既に登録されています。ログイン画面からログインしてください。']);
+
+        $this->withoutVite();
+        $this->withCookie(config('session.cookie'), session()->getId())->get('/register')->assertOk()
+            ->assertSee('このメールアドレスは既に登録されています。ログイン画面からログインしてください。');
 
         Notification::assertNothingSent();
+        $this->assertDatabaseCount('users', 1);
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function test_unverified_existing_email_with_wrong_password_returns_registration_error(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->unverified()->create([
+            'email' => 'pending@example.com',
+            'password' => 'correct-password',
+        ]);
+
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'Pending User',
+            'email' => 'pending@example.com',
+            'password' => 'wrong-password',
+            'password_confirmation' => 'wrong-password',
+            'terms_accepted' => '1',
+            'privacy_accepted' => '1',
+        ]);
+
+        $this->assertGuest();
+        $response
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors('email');
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseCount('users', 1);
+        $this->assertFalse($user->fresh()->hasVerifiedEmail());
     }
 
     public function test_users_cannot_register_without_terms_and_privacy_agreement(): void
