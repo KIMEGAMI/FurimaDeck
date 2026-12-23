@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Marketplace;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductInventoryEvent;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ProductCategoryFilterTest extends TestCase
@@ -127,7 +129,7 @@ class ProductCategoryFilterTest extends TestCase
         $this->createProduct($owner, 'STOCK-ADJ-001', '在庫調整商品', $category->id);
         $product = $owner->products()->where('internal_sku', 'STOCK-ADJ-001')->firstOrFail();
         $product->update(['quantity_available' => 1, 'inventory_status' => 'in_stock']);
-        $payload = ['target_quantity' => 0, 'reason' => '棚卸で現物を確認できなかった', 'adjustment_token' => (string) \Illuminate\Support\Str::uuid()];
+        $payload = ['target_quantity' => 0, 'reason' => '棚卸で現物を確認できなかった', 'adjustment_token' => (string) Str::uuid()];
         $url = route('products.inventory.adjust', $product);
 
         $this->actingAs($other)->patch($url, $payload)->assertNotFound();
@@ -135,9 +137,9 @@ class ProductCategoryFilterTest extends TestCase
         $this->actingAs($owner)->patch($url, $payload)->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(0, (int) $product->fresh()->quantity_available);
-        $this->assertSame(1, \App\Models\ProductInventoryEvent::query()
+        $this->assertSame(1, ProductInventoryEvent::query()
             ->where('product_id', $product->id)
-            ->where('event_type', \App\Models\ProductInventoryEvent::TYPE_INVENTORY_ADJUSTMENT)
+            ->where('event_type', ProductInventoryEvent::TYPE_INVENTORY_ADJUSTMENT)
             ->count());
     }
 }

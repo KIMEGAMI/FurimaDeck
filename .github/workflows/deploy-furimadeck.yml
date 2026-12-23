@@ -68,7 +68,7 @@ jobs:
           MANUAL_MAINTENANCE: ${{ inputs.manual_maintenance }}
         run: |
           set -euo pipefail
-          if [[ "$MANUAL_MAINTENANCE" == true ]]; then [[ "$OPERATION" == deploy && "$PREPARE_BETA" == true ]]; fi
+          if [[ "$MANUAL_MAINTENANCE" == true ]]; then [[ "$OPERATION" == deploy ]]; fi
           [[ "$OPERATION" == preflight || "$OPERATION" == deploy ]]
           if [[ "$PREPARE_BETA" == true ]]; then
             [[ "$OPERATION" == deploy && "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ ]]
@@ -77,7 +77,7 @@ jobs:
           if [[ "$OPERATION" == deploy ]]; then
             [[ "$GITHUB_REF" == refs/heads/main ]]
             [[ "$EXPECTED_CURRENT_SHA" =~ ^[0-9a-f]{40}$ ]]
-            [[ -n "${BACKUP_REFERENCE//[[:space:]]/}" ]]
+            [[ "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ ]]
             echo "Backup reference and current deployed SHA supplied."
           fi
 
@@ -216,10 +216,9 @@ jobs:
           PREPARE_BETA="$9"
           CD_RUN_ID="${10}"
           MANUAL_MAINTENANCE="${11}"
-          if [[ "$MANUAL_MAINTENANCE" == true ]]; then [[ "$PREPARE_BETA" == true ]]; fi
-          if [[ "$PREPARE_BETA" == true ]]; then
-            [[ "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ && "$CD_RUN_ID" =~ ^[0-9]+$ ]]
-          fi
+          [[ "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ && "$CD_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$PREPARE_BETA" == true || "$PREPARE_BETA" == false ]]
+          [[ "$MANUAL_MAINTENANCE" == true || "$MANUAL_MAINTENANCE" == false ]]
           if [[ "$DEPLOY_PATH" != "/var/www/furimadeck" ]]; then
             echo "Refusing to deploy FurimaDeck outside /var/www/furimadeck." >&2
             exit 1
@@ -275,6 +274,8 @@ jobs:
           done
           if [[ "$PREPARE_BETA" == true ]]; then
             printf '%s' "$CUTOVER_SCRIPT_B64" | base64 -d | bash -s -- check "$EXPECTED_CURRENT_SHA" "$BACKUP_REFERENCE" "$CD_RUN_ID" 2>/dev/null
+          else
+            printf '%s' "$CUTOVER_SCRIPT_B64" | base64 -d | bash -s -- check_existing "$EXPECTED_CURRENT_SHA" "$BACKUP_REFERENCE" "$CD_RUN_ID" 2>/dev/null
           fi
           # Enter maintenance before changing the checkout or database.
           # No automatic rollback/reopening on failure: the verified backup is the recovery point.
@@ -291,6 +292,9 @@ jobs:
           if [[ "$PREPARE_BETA" == true ]]; then
             printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" preflight
             printf '%s' "$CUTOVER_SCRIPT_B64" | base64 -d | bash -s -- apply "$EXPECTED_CURRENT_SHA" "$BACKUP_REFERENCE" "$CD_RUN_ID" 2>/dev/null
+          else
+            printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" deploy
+            printf '%s' "$CUTOVER_SCRIPT_B64" | base64 -d | bash -s -- backup_existing "$EXPECTED_CURRENT_SHA" "$BACKUP_REFERENCE" "$CD_RUN_ID" 2>/dev/null
           fi
           printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" deploy
           git merge --ff-only "$DEPLOY_SHA"
