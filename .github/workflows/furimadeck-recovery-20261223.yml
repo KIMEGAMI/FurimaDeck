@@ -1,0 +1,69 @@
+name: FurimaDeck one-time CD recovery diagnosis
+on:
+  push:
+    branches: [codex/free-beta-r2-20261222]
+    paths: ['.github/workflows/furimadeck-recovery-20261223.yml']
+permissions:
+  contents: read
+concurrency:
+  group: furimadeck-production-deploy
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 8
+    steps:
+      - name: Verify the old deployment and exact existing sudo permissions
+        env:
+          DEPLOY_HOST: ${{ secrets.FURIMADECK_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.FURIMADECK_DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.FURIMADECK_DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN: ${{ secrets.FURIMADECK_DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.FURIMADECK_DEPLOY_PATH }}
+          DEPLOY_PORT: ${{ vars.FURIMADECK_DEPLOY_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DEPLOY_PATH" = /var/www/furimadeck
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_KEY" && test -n "$DEPLOY_KNOWN"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          d="$(mktemp -d)"
+          trap 'rm -f -- "$d/key" "$d/known"; rmdir -- "$d"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$d/key"
+          printf '%s\n' "$DEPLOY_KNOWN" > "$d/known"
+          unset DEPLOY_KEY DEPLOY_KNOWN
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known" -o ConnectTimeout=10 -i "$d/key" -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          export GIT_OPTIONAL_LOCKS=0
+          cd /var/www/furimadeck
+          [[ "$(pwd -P)" == /var/www/furimadeck && "$(git branch --show-current)" == main ]]
+          [[ "$(git rev-parse HEAD)" == 320758d082bc1552dfc6a8743dc831f74752b894 && -z "$(git status --porcelain)" ]]
+          echo OLD_CODE_UNCHANGED
+          home="$(getent passwd "$EUID" | cut -d: -f6)"
+          [[ "$home" == /home/* && "$home" == "$HOME" && "$(realpath -e "$home")" == "$home" ]]
+          original="$home/.furimadeck-cd-backups/cd-51202884347"
+          [[ -d "$original" && ! -L "$original" && "$(realpath -e "$original")" == "$original" && "$(stat -c '%u:%a' "$original")" == "$EUID:700" ]]
+          [[ -f "$original/app.env" && ! -L "$original/app.env" && -f .env && ! -L .env ]]
+          cmp -s .env "$original/app.env"
+          echo OLD_ENV_UNCHANGED
+          for unit in furimadeck-queue.service furimadeck-scheduler.timer apache2; do
+              state="$(systemctl is-active "$unit" || true)"
+              case "$state" in active|inactive|failed|activating|deactivating) printf 'UNIT_%s=%s\n' "$unit" "$state";; *) echo UNIT_UNKNOWN; exit 1;; esac
+          done
+          if [[ -f storage/framework/down && ! -L storage/framework/down ]]; then echo MAINTENANCE_PRESENT; else echo MAINTENANCE_FILE_ABSENT; fi
+          phpbin="$(command -v php)"
+          sysbin="$(command -v systemctl)"
+          permission() {
+              label="$1"; shift
+              if sudo -n -l "$@" >/dev/null 2>&1; then printf 'PERMISSION_%s=allowed\n' "$label"; else printf 'PERMISSION_%s=unverified_or_denied\n' "$label"; fi
+          }
+          permission ARTISAN_UP -u www-data "$phpbin" artisan up
+          permission STOP_QUEUE "$sysbin" stop furimadeck-queue.service
+          permission STOP_TIMER "$sysbin" stop furimadeck-scheduler.timer
+          permission RESTART_QUEUE "$sysbin" restart furimadeck-queue.service
+          permission RESTART_TIMER "$sysbin" restart furimadeck-scheduler.timer
+          permission APACHE_RELOAD "$sysbin" reload apache2
+          permission STOP_BOTH "$sysbin" stop furimadeck-queue.service furimadeck-scheduler.timer
+          echo DIAGNOSIS_COMPLETE
+          REMOTE
