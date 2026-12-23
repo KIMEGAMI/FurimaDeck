@@ -9,7 +9,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-2xl font-black text-black">売上分析</h2>
-                <p class="mt-1 text-sm font-bold text-cyan-100">月別推移、販売先・ジャンルの内訳を確認します。</p>
+                <p class="mt-1 text-sm font-bold text-black">月別推移、販売先・ジャンルの内訳を確認します。</p>
             </div>
             <a href="{{ route('furimadeck-analytics.categories', ['month' => $month->format('Y-m')]) }}" class="rounded-lg border border-cyan-300 bg-cyan-50 px-4 py-2 text-sm font-black text-cyan-900 hover:bg-cyan-100">ジャンル別分析へ</a>
         </div>

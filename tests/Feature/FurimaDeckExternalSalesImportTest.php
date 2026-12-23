@@ -129,4 +129,18 @@ class FurimaDeckExternalSalesImportTest extends TestCase
         $this->assertSame(1, $batch->success_rows);
         $this->assertSame(0, $batch->failed_rows);
     }
+
+    public function test_header_only_marketplace_csv_does_not_create_an_empty_preview_batch(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $header = '注文番号,明細番号,購入日,商品名,売上（税込）,メルカリ便送料（税込）,送料（税込）,販売手数料（税込）,販売手数料率（%）,ショップ名';
+
+        $this->actingAs($user)->post(route('furimadeck-sales.import.mercari-shops-preview'), [
+            'mercari_shops_csv_file' => UploadedFile::fake()->createWithContent('mercari.csv', $header."\n\n"),
+        ])->assertSessionHasErrors(['mercari_shops_csv_file' => 'CSVに売上明細がありません。明細行を含むレポートを再ダウンロードしてください。']);
+
+        $this->assertDatabaseCount('import_batches', 0, 'furimadeck');
+        $this->assertDatabaseCount('sales', 0, 'furimadeck');
+    }
 }

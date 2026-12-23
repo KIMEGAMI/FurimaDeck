@@ -14,6 +14,14 @@
                 <h3 class="text-lg font-bold text-gray-900">{{ $section['title'] }} <span class="text-sm font-normal text-gray-500">{{ count($actions[$key]) }}件</span></h3>
                 @if ($key === 'stagnant_stock')
                     <p class="mt-1 text-sm text-gray-600">仕入日から設定日数以上経過し、在庫が残っている商品です。商品名を選ぶと編集画面を開けます。</p>
+                    <form method="GET" action="{{ route('furimadeck-improvement.index') }}" class="mt-3 flex flex-wrap items-center gap-2">
+                        <label for="stagnant-days" class="text-sm font-bold text-gray-700">滞留在庫の経過日数</label>
+                        <input id="stagnant-days" name="stagnant_days" type="number" min="1" max="3650" value="{{ old('stagnant_days', $stagnantDays) }}" required class="w-24 rounded-md border-gray-300">
+                        <button type="submit" class="rounded-md bg-cyan-700 px-3 py-2 text-sm font-bold text-white">絞り込む</button>
+                    </form>
+                    @error('stagnant_days')
+                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                    @enderror
                 @endif
                 <table class="mt-4 min-w-full text-sm"><thead><tr class="border-b text-left">@foreach ($section['columns'] as $column)<th class="py-2 pr-4">{{ $column }}</th>@endforeach</tr></thead><tbody>
                     @forelse ($actions[$key] as $row)

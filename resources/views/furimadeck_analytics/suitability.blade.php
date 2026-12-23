@@ -1,6 +1,6 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800 leading-tight">出品先適性分析</h2></x-slot>
-    <div class="py-8"><div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+    <x-slot name="header"><h2 class="font-semibold text-xl text-black leading-tight">出品先適性分析</h2></x-slot>
+    <div class="furimadeck-management-background furimadeck-light-panels min-h-screen bg-slate-950/70 py-8 text-white"><div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
         <form method="get" action="{{ route('furimadeck-analytics.suitability') }}" class="flex flex-wrap items-end gap-4 rounded-lg bg-white p-4 shadow-sm">
             <label class="block text-sm text-gray-700">対象月<input type="month" name="month" value="{{ $month->format('Y-m') }}" class="mt-1 block rounded-md border-gray-300"></label>
             <button class="rounded-md bg-gray-900 px-4 py-2 text-sm font-semibold text-white">表示</button>

@@ -16,7 +16,7 @@
 </section>
 
 @if($editing && $product->images->isNotEmpty())
-    <div id="stored-product-images" data-order-url="{{ route('products.images.order', $product) }}" class="mt-3 grid grid-cols-5 gap-2">
+    <div id="stored-product-images" data-order-url="{{ route('products.images.order', $product) }}" class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
         @foreach($product->images->sortBy('position') as $image)
             <div class="stored-product-image relative cursor-move" draggable="true" data-image-id="{{ $image->id }}"><img src="{{ route('products.images.show', ['product' => $product, 'image' => $image, 'variant' => 'thumbnail']) }}" alt="商品画像" class="aspect-square rounded object-cover"><button type="button" class="absolute right-1 top-1 rounded bg-red-600 px-2 py-1 text-xs font-bold text-white" data-delete-image-url="{{ route('products.images.destroy', [$product, $image]) }}">削除</button></div>
         @endforeach

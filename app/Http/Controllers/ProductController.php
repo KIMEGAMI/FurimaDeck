@@ -213,6 +213,13 @@ class ProductController extends Controller
         return redirect()->route('products.index')->with('success', '商品を登録しました。');
     }
 
+    public function show(Request $request, Product $product): View
+    {
+        $this->ensureOwner($request, $product);
+
+        return view('products.show', ['product' => $product->load(['supplier', 'category'])]);
+    }
+
     public function edit(Request $request, Product $product): View
     {
         $this->ensureOwner($request, $product);
@@ -271,6 +278,56 @@ class ProductController extends Controller
         $auditLogger->log($request->user(), Product::class, $product->id, 'product.updated', $before, $product->fresh()->getAttributes(), $request->ip());
 
         return redirect()->route('products.index')->with('success', '商品を更新しました。');
+    }
+
+    public function adjustInventory(Request $request, Product $product, ProductInventoryEventService $inventoryEvents, AuditLogger $auditLogger): RedirectResponse
+    {
+        $this->ensureOwner($request, $product);
+        $validated = $request->validate([
+            'target_quantity' => ['required', 'integer', Rule::in([0, Product::UNITS_PER_PRODUCT_ID])],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+            'adjustment_token' => ['required', 'uuid'],
+        ]);
+
+        $event = DB::connection('furimadeck')->transaction(function () use ($request, $product, $validated, $inventoryEvents) {
+            $lockedProduct = Product::query()
+                ->whereKey($product->id)
+                ->where('user_id', $request->user()->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($lockedProduct->sales()->exists()) {
+                throw ValidationException::withMessages([
+                    'target_quantity' => '販売履歴がある商品の在庫は直接調整できません。販売取消または返品の操作を使用してください。',
+                ]);
+            }
+
+            return $inventoryEvents->adjustToQuantity(
+                $lockedProduct,
+                (int) $validated['target_quantity'],
+                (string) $validated['adjustment_token'],
+                $request->user(),
+                now(),
+                trim($validated['reason']),
+            );
+        });
+
+        if ($event === null) {
+            return back()->with('success', '在庫状態に変更はありません。');
+        }
+
+        if ($event->wasRecentlyCreated) {
+            $auditLogger->log(
+                $request->user(),
+                Product::class,
+                $product->id,
+                'product.inventory_adjusted',
+                $event->before_state,
+                $event->after_state,
+                $request->ip(),
+            );
+        }
+
+        return back()->with('success', '在庫状態を更新し、入出庫履歴に記録しました。');
     }
 
     public function destroy(Request $request, Product $product, AuditLogger $auditLogger, ProductImageDeletionOutbox $deletions): RedirectResponse

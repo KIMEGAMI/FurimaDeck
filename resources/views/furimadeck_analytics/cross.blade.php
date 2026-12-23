@@ -5,7 +5,7 @@
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                         <h1 class="text-xl font-black text-white sm:text-2xl">ジャンル × 出品先 クロス分析</h1>
-                        <p class="mt-2 text-sm font-bold text-slate-200">大ジャンルごとに、各出品先の売上・販売手数料・SOLD件数・実利益を比較します。</p>
+                        <p class="mt-1 text-sm font-bold text-black">大ジャンルごとに、各出品先の売上・販売手数料・SOLD件数・実利益を比較します。</p>
                     </div>
                     <form method="GET" class="flex items-end gap-2">
                         <label class="text-sm font-bold text-slate-200">集計月<input type="month" name="month" value="{{ $month->format('Y-m') }}" class="mt-1 block rounded-lg border-slate-600 bg-slate-900 text-white"></label>

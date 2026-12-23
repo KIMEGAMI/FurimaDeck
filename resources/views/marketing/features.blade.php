@@ -1,3 +1,6 @@
+@if (config('furimadeck_beta.free_beta_enabled', false))
+    @include('marketing.free-beta-info', ['section' => 'features'])
+@else
 @php
     $pageSeo = config('seo.pages')['marketing.features'] ?? [];
     $schema = [[
@@ -30,7 +33,7 @@
     <section class="bg-slate-950 py-16 text-white">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <p class="text-sm font-black tracking-[0.24em] text-cyan-200">FEATURES</p>
-            <h1 class="mt-4 max-w-4xl text-4xl font-black leading-tight md:text-5xl">フリマ販売の収益管理を、ひとつのサービスに。</h1>
+            <h1 class="max-w-4xl text-4xl font-black leading-tight md:text-5xl">フリマ販売の収益管理を、ひとつのサービスに。</h1>
             <p class="mt-5 max-w-3xl text-base font-semibold leading-8 text-cyan-100">
                 FurimaDeckは、フリマ販売や複数販路運用で散らばりやすい商品情報、画像、販売状況、売上、利益をまとめて管理する収益管理SaaSです。
             </p>
@@ -55,3 +58,5 @@
         </div>
     </section>
 </x-marketing-layout>
+
+@endif

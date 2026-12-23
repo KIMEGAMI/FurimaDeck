@@ -24,7 +24,7 @@
                         <h1 class="text-4xl font-black tracking-tight text-blue-800">FurimaDeck</h1>
                         <p class="mt-3 text-sm font-bold tracking-[0.18em] text-cyan-700">FLEA MARKET PROFIT SaaS</p>
                         <p class="mt-6 font-semibold text-slate-600">商品・販売・利益を、もっとスマートに。</p>
-                        <div class="mx-auto mt-6 h-1 w-16 rounded-full bg-blue-600"></div>
+                        <div class="w-full border-t border-gray-300"></div>
                     </div>
 
                     <button
@@ -82,7 +82,7 @@
 
                         <div class="mt-6 flex items-center justify-between gap-4">
                             <label class="inline-flex items-center gap-2 text-sm font-semibold text-slate-600">
-                                <input type="checkbox" name="remember" class="rounded border-slate-300 text-blue-600 shadow-sm focus:ring-blue-500">
+                                <input type="checkbox" name="remember" class="rounded border-slate-300 text-teal-700 shadow-sm focus:ring-teal-700">
                                 ログイン状態を保存する
                             </label>
 

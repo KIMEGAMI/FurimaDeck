@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">高度分析</h2>
+        <h2 class="font-semibold text-xl text-black leading-tight">高度分析</h2>
     </x-slot>
 
     <div class="py-8">

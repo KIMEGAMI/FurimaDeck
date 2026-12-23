@@ -84,6 +84,10 @@ class FurimaDeckExternalSalesImportService
                 $rows[] = ['row_number' => $line, 'values' => $parsed, 'errors' => []];
             }
 
+            if ($dataRows === 0) {
+                throw new RuntimeException('CSVに売上明細がありません。明細行を含むレポートを再ダウンロードしてください。');
+            }
+
             return ['rows' => $rows, 'skipped' => $skipped];
         } finally {
             fclose($handle);
@@ -195,6 +199,7 @@ class FurimaDeckExternalSalesImportService
 
             $result = ['imported' => 0, 'skipped' => 0, 'errors' => []];
             $line = 1;
+            $dataRows = 0;
             while (($row = fgetcsv($handle)) !== false) {
                 $line++;
                 if ($line > (int) config('furimadeck.csv_import.max_rows', self::MAX_ROWS) + 1) {
@@ -203,6 +208,7 @@ class FurimaDeckExternalSalesImportService
                 if (count(array_filter($row, fn (mixed $value): bool => trim((string) $value) !== '')) === 0) {
                     continue;
                 }
+                $dataRows++;
                 // Keep compatibility with exports that contain extra trailing columns.
                 $row = array_slice(array_pad($row, count($headers), ''), 0, count($headers));
                 $values = array_combine($headers, array_map(fn (mixed $value): string => $this->cell($value), array_pad($row, count($headers), '')));
@@ -264,6 +270,10 @@ class FurimaDeckExternalSalesImportService
                 } catch (RuntimeException $exception) {
                     $result['errors'][] = '行'.$line.': '.$exception->getMessage();
                 }
+            }
+
+            if ($dataRows === 0) {
+                throw new RuntimeException('CSVに売上明細がありません。明細行を含むレポートを再ダウンロードしてください。');
             }
 
             return $result;
