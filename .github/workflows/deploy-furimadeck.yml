@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: false
+      manual_maintenance:
+        description: Owner has already placed FurimaDeck in maintenance and stopped both dedicated services.
+        required: false
+        type: boolean
+        default: false
       expected_database:
         description: Confirmed FurimaDeck DB name (no credentials).
         required: true
@@ -60,8 +65,10 @@ jobs:
           EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
           BACKUP_REFERENCE: ${{ inputs.production_backup_reference }}
           PREPARE_BETA: ${{ inputs.prepare_beta }}
+          MANUAL_MAINTENANCE: ${{ inputs.manual_maintenance }}
         run: |
           set -euo pipefail
+          if [[ "$MANUAL_MAINTENANCE" == true ]]; then [[ "$OPERATION" == deploy && "$PREPARE_BETA" == true ]]; fi
           [[ "$OPERATION" == preflight || "$OPERATION" == deploy ]]
           if [[ "$PREPARE_BETA" == true ]]; then
             [[ "$OPERATION" == deploy && "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ ]]
@@ -181,6 +188,7 @@ jobs:
           EXPECTED_DB: ${{ inputs.expected_database }}
           BACKUP_REFERENCE: ${{ inputs.production_backup_reference }}
           PREPARE_BETA: ${{ inputs.prepare_beta }}
+          MANUAL_MAINTENANCE: ${{ inputs.manual_maintenance }}
         run: |
           set -euo pipefail
           printf -v DEPLOY_PATH_ARG '%q' "$DEPLOY_PATH"
@@ -193,7 +201,8 @@ jobs:
           printf -v BACKUP_REF_ARG '%q' "$BACKUP_REFERENCE"
           printf -v PREPARE_ARG '%q' "$PREPARE_BETA"
           printf -v RUN_ID_ARG '%q' "$GITHUB_RUN_ID"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $DEPLOY_PATH_ARG $DEPLOY_SHA_ARG $MIN_PHP_VERSION_ARG $EXPECTED_CURRENT_SHA_ARG $EXPECTED_DB_ARG $TARGET_GUARD_ARG $CUTOVER_SCRIPT_ARG $BACKUP_REF_ARG $PREPARE_ARG $RUN_ID_ARG" <<'SCRIPT'
+          printf -v MANUAL_MAINTENANCE_ARG '%q' "$MANUAL_MAINTENANCE"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $DEPLOY_PATH_ARG $DEPLOY_SHA_ARG $MIN_PHP_VERSION_ARG $EXPECTED_CURRENT_SHA_ARG $EXPECTED_DB_ARG $TARGET_GUARD_ARG $CUTOVER_SCRIPT_ARG $BACKUP_REF_ARG $PREPARE_ARG $RUN_ID_ARG $MANUAL_MAINTENANCE_ARG" <<'SCRIPT'
           set -euo pipefail
 
           DEPLOY_PATH="$1"
@@ -206,6 +215,8 @@ jobs:
           BACKUP_REFERENCE="$8"
           PREPARE_BETA="$9"
           CD_RUN_ID="${10}"
+          MANUAL_MAINTENANCE="${11}"
+          if [[ "$MANUAL_MAINTENANCE" == true ]]; then [[ "$PREPARE_BETA" == true ]]; fi
           if [[ "$PREPARE_BETA" == true ]]; then
             [[ "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ && "$CD_RUN_ID" =~ ^[0-9]+$ ]]
           fi
@@ -223,11 +234,18 @@ jobs:
           test -z "$(GIT_OPTIONAL_LOCKS=0 git status --porcelain)"
           test "$(git rev-parse HEAD)" = "$EXPECTED_CURRENT_SHA"
           for unit in furimadeck-queue.service furimadeck-scheduler.timer apache2; do
-            if ! systemctl is-enabled --quiet "$unit" || ! systemctl is-active --quiet "$unit"; then
-              echo "Required production service is not enabled and active: $unit" >&2
-              exit 1
+            systemctl is-enabled --quiet "$unit"
+            if [[ "$MANUAL_MAINTENANCE" == true && "$unit" != apache2 ]]; then
+              [[ "$(systemctl is-active "$unit" || true)" == inactive ]]
+            else
+              systemctl is-active --quiet "$unit"
             fi
           done
+          if [[ "$MANUAL_MAINTENANCE" == true ]]; then
+            [[ -f storage/framework/down && ! -L storage/framework/down ]]
+          else
+            sudo -n -l "$(command -v systemctl)" stop furimadeck-queue.service furimadeck-scheduler.timer >/dev/null 2>&1 || { echo 'Deployment account cannot stop the dedicated services; refusing to enter maintenance.' >&2; exit 1; }
+          fi
           if [[ ! -x /usr/bin/php ]]; then
             echo "The PHP binary used by the systemd queue worker is missing: /usr/bin/php" >&2
             exit 1
@@ -260,10 +278,15 @@ jobs:
           fi
           # Enter maintenance before changing the checkout or database.
           # No automatic rollback/reopening on failure: the verified backup is the recovery point.
-          sudo -u www-data "$PHP_BIN" artisan down
+          if [[ "$MANUAL_MAINTENANCE" != true ]]; then
+            sudo -u www-data "$PHP_BIN" artisan down
+          fi
           completed=0
           trap 'if [[ "$completed" != 1 ]]; then echo "Deployment incomplete; recovery decision required. Do not reopen automatically." >&2; fi' EXIT
-          sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
+          if [[ "$MANUAL_MAINTENANCE" != true ]]; then
+            sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
+          fi
+          for unit in furimadeck-queue.service furimadeck-scheduler.timer; do [[ "$(systemctl is-active "$unit" || true)" == inactive ]]; done
           # Re-check within maintenance before changing code or data.
           if [[ "$PREPARE_BETA" == true ]]; then
             printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" preflight
@@ -304,7 +327,11 @@ jobs:
             || ! sudo systemctl is-active --quiet furimadeck-queue.service \
             || ! sudo systemctl is-active --quiet furimadeck-scheduler.timer; then
             sudo -u www-data "$PHP_BIN" artisan down
-            sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
+            if [[ "$MANUAL_MAINTENANCE" != true ]]; then
+              sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
+            else
+              echo "Owner must stop dedicated services before recovery." >&2
+            fi
             exit 1
           fi
           completed=1
