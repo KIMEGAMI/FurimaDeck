@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header"><div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-2xl font-black text-black">CSV取込プレビュー</h2><a href="{{ route('products.index') }}" class="inline-flex items-center rounded bg-slate-700 px-4 py-2 text-sm font-black text-white hover:bg-slate-600">商品一覧へ戻る</a></div></x-slot>
+    <x-slot name="header"><div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-2xl font-black text-cyan-200">CSV取込プレビュー</h2><a href="{{ route('products.index') }}" class="inline-flex items-center rounded bg-slate-700 px-4 py-2 text-sm font-black text-white hover:bg-slate-600">商品一覧へ戻る</a></div></x-slot>
     <div class="furimadeck-management-background furimadeck-light-panels min-h-screen bg-slate-950/70 text-white py-8"><div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <section class="rounded bg-white p-5 shadow">
             <div class="grid gap-3 sm:grid-cols-4">

@@ -1,3 +1,6 @@
+@if (config('furimadeck_beta.free_beta_enabled', false))
+    @include('marketing.free-beta-info', ['section' => 'pricing'])
+@else
 @php
     $pageSeo = config('seo.pages')['marketing.pricing'] ?? [];
     $premiumPrice = (int) config('furimadeck.billing.monthly_price_jpy');
@@ -137,3 +140,5 @@
         </div>
     </section>
 </x-marketing-layout>
+
+@endif

@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-6">
-        <h1 class="text-2xl font-black text-white">パスワード再設定</h1>
-        <p class="mt-3 text-sm font-semibold leading-7 text-cyan-100">
+        <h1 class="text-2xl font-black text-slate-900">パスワード再設定</h1>
+        <p class="mt-3 text-sm font-semibold leading-7 text-slate-700">
             登録済みのメールアドレスを入力してください。パスワードを再設定するためのURLをメールで送信します。
         </p>
     </div>
@@ -28,7 +28,7 @@
         </div>
 
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <a href="{{ route('login') }}" class="text-sm font-bold text-cyan-200 hover:text-white">
+            <a href="{{ route('login') }}" class="text-sm font-bold text-blue-800 hover:text-blue-900">
                 ログイン画面へ戻る
             </a>
 

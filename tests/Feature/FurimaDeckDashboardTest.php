@@ -168,4 +168,22 @@ class FurimaDeckDashboardTest extends TestCase
             ->assertSee('売上分析')
             ->assertSee('アカウント');
     }
+
+    public function test_beta_seller_can_filter_stagnant_inventory_without_changing_other_actions(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+
+        $this->actingAs($user)
+            ->get(route('furimadeck-improvement.index', ['stagnant_days' => 45]))
+            ->assertOk()
+            ->assertSee('滞留在庫の経過日数')
+            ->assertSee('value="45"', false)
+            ->assertSee('価格見直しの参考');
+
+        $this->actingAs($user)
+            ->getJson(route('furimadeck-improvement.index', ['stagnant_days' => 0]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('stagnant_days');
+    }
 }

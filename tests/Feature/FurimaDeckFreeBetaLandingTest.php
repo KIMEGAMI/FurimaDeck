@@ -32,4 +32,19 @@ class FurimaDeckFreeBetaLandingTest extends TestCase
             ->assertSee('商品登録50件')
             ->assertDontSee('無料β版を利用できます');
     }
+
+    public function test_public_beta_information_pages_do_not_offer_paid_features(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+
+        foreach (['marketing.pricing', 'marketing.features', 'marketing.use-cases', 'legal.faq'] as $routeName) {
+            $this->get(route($routeName))
+                ->assertOk()
+                ->assertSee('無料β版')
+                ->assertSee('商品は最大100件、画像は商品ごとに最大10枚、1枚あたり最大1MB')
+                ->assertDontSee('商品登録50件')
+                ->assertDontSee('月額980円')
+                ->assertDontSee('Premium');
+        }
+    }
 }

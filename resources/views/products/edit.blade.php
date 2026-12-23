@@ -11,7 +11,7 @@
                 @if (config('furimadeck_beta.free_beta_enabled', false))
                     <a href="{{ route('furimadeck-sales.create', ['product_id' => $product->id]) }}" class="mt-6 inline-flex rounded bg-cyan-600 px-5 py-3 font-black text-white">売却を記録</a>
                 @else
-                <section class="mt-6 rounded-xl border border-cyan-200 bg-cyan-50 p-5">
+                <section class="mt-6 rounded-xl border border-cyan-200 bg-white p-6 shadow">
                     <h3 class="text-lg font-black text-slate-900">販売情報</h3>
                     <p class="mt-1 text-sm font-semibold text-slate-700">売れた時だけ入力してください。売値を入力するとSOLDになり、仕入れ値・手数料・送料を引いた利益を計算します。</p>
                     <div class="mt-4 grid gap-5 md:grid-cols-2">
@@ -22,7 +22,7 @@
                     </div>
                 </section>
                 @endif
-                <button class="mt-6 rounded bg-cyan-600 px-5 py-3 font-black text-white">更新する</button>
+                <button class="mt-6 rounded bg-cyan-700 px-5 py-3 font-black text-white hover:bg-cyan-800">更新する</button>
             </form>
             <script>
                 document.querySelectorAll('[data-delete-image-url]').forEach(function (button) {
@@ -52,7 +52,7 @@
                 });
                 if (saleMarketplace?.value && !saleFeeRate.value) saleMarketplace.dispatchEvent(new Event('change'));
             </script>
-            <form method="POST" action="{{ route('products.destroy', $product) }}" class="mt-6 border-t border-red-200 pt-6">
+            <form method="POST" action="{{ route('products.destroy', $product) }}" class="mt-4 border-t border-red-200 pt-4">
                 @csrf @method('DELETE')
                 <label class="flex items-start gap-2 text-sm font-bold text-red-900"><input name="confirm_deletion" value="1" type="checkbox" required class="mt-1">この商品と登録済み画像を削除することを確認しました。</label>
                 @error('confirm_deletion')<p class="mt-2 text-sm font-bold text-red-700">{{ $message }}</p>@enderror

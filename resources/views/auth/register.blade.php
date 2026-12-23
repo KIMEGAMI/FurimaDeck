@@ -39,7 +39,7 @@
                         <h1 class="text-4xl font-black tracking-tight text-blue-800">アカウント作成</h1>
                         <p class="mt-3 text-sm font-bold tracking-[0.25em] text-cyan-700">CREATE ACCOUNT</p>
                         <p class="mt-6 font-semibold text-slate-700">FurimaDeckを無料で始めましょう。</p>
-                        <div class="mx-auto mt-6 h-1 w-16 rounded-full bg-blue-600"></div>
+                        <div class="w-full border-t border-slate-200"></div>
                     </div>
 
                     <div class="mb-6">
@@ -116,7 +116,7 @@
                             >
 
                             <div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                                <div id="password-strength-bar" class="h-full w-0 bg-blue-600 transition-all duration-300"></div>
+                                <div id="password-strength-bar" class="h-full w-0 bg-teal-600 transition-all duration-300"></div>
                             </div>
                             <p id="password-strength-text" class="mt-2 text-xs font-bold text-slate-600">パスワード強度: 未入力</p>
 
