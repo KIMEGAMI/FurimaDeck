@@ -131,6 +131,7 @@
                                         <a href="{{ route('furimadeck-sales.create', ['product_id' => $product->id]) }}" class="rounded-xl bg-emerald-700 px-3 py-3 text-center text-sm font-bold text-white transition hover:bg-emerald-800">売上を記録</a>
                                     @endif
                                     <a href="{{ route('products.show', $product) }}" class="rounded-xl bg-blue-700 px-3 py-3 text-center text-sm font-bold text-white transition hover:bg-blue-800">商品詳細</a>
+                                    <a href="{{ route('products.edit', $product) }}" class="rounded-xl border border-blue-300 px-3 py-3 text-center text-sm font-bold text-blue-800">編集</a>
                                 </div>
                             </div>
                         </article>
