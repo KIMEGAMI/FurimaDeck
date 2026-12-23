@@ -1,0 +1,111 @@
+name: FurimaDeck atomic configuration read-only diagnosis
+on:
+  push:
+    branches: [codex/free-beta-r2-20261222]
+    paths: ['.github/workflows/furimadeck-recovery-20261223.yml']
+permissions:
+  contents: read
+concurrency:
+  group: furimadeck-production-deploy
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 8
+    steps:
+      - name: Verify the old deployment and exact existing sudo permissions
+        env:
+          DEPLOY_HOST: ${{ secrets.FURIMADECK_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.FURIMADECK_DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.FURIMADECK_DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN: ${{ secrets.FURIMADECK_DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.FURIMADECK_DEPLOY_PATH }}
+          DEPLOY_PORT: ${{ vars.FURIMADECK_DEPLOY_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DEPLOY_PATH" = /var/www/furimadeck
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_KEY" && test -n "$DEPLOY_KNOWN"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          d="$(mktemp -d)"
+          trap 'rm -f -- "$d/key" "$d/known"; rmdir -- "$d"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$d/key"
+          printf '%s\n' "$DEPLOY_KNOWN" > "$d/known"
+          unset DEPLOY_KEY DEPLOY_KNOWN
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known" -o ConnectTimeout=10 -i "$d/key" -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' 2>/dev/null <<'REMOTE'
+          set -euo pipefail
+          export GIT_OPTIONAL_LOCKS=0
+          cd /var/www/furimadeck
+          [[ "$(pwd -P)" == /var/www/furimadeck && "$(git branch --show-current)" == main ]]
+          [[ "$(git rev-parse HEAD)" == 320758d082bc1552dfc6a8743dc831f74752b894 && -z "$(git status --porcelain)" ]]
+          echo OLD_CODE_UNCHANGED
+          home="$(getent passwd "$EUID" | cut -d: -f6)"
+          [[ "$home" == /home/* && "$home" == "$HOME" && "$(realpath -e "$home")" == "$home" ]]
+          original="$home/.furimadeck-cd-backups/cd-51202884347"
+          [[ -d "$original" && ! -L "$original" && "$(realpath -e "$original")" == "$original" && "$(stat -c '%u:%a' "$original")" == "$EUID:700" ]]
+          [[ -f "$original/app.env" && ! -L "$original/app.env" && -f .env && ! -L .env ]]
+          if cmp -s .env "$original/app.env"; then echo OLD_ENV_UNCHANGED; else echo ENV_CHANGED; fi
+          for unit in furimadeck-queue.service furimadeck-scheduler.timer apache2; do
+              state="$(systemctl is-active "$unit" || true)"
+              e="$(systemctl is-enabled "$unit" || true)"
+              printf 'ENABLED_%s=%s\n' "$unit" "$e"
+              case "$state" in active|inactive|failed|activating|deactivating) printf 'UNIT_%s=%s\n' "$unit" "$state";; *) echo UNIT_UNKNOWN; exit 1;; esac
+          done
+          if [[ -f storage/framework/down && ! -L storage/framework/down ]]; then echo MAINTENANCE_PRESENT; else echo MAINTENANCE_FILE_ABSENT; fi
+          phpbin="$(command -v php)"
+          sysbin="$(command -v systemctl)"
+          permission() {
+              label="$1"; shift
+              if sudo -n -l "$@" >/dev/null 2>&1; then printf 'PERMISSION_%s=allowed\n' "$label"; else printf 'PERMISSION_%s=unverified_or_denied\n' "$label"; fi
+          }
+          permission ARTISAN_UP -u www-data "$phpbin" artisan up
+          permission STOP_QUEUE "$sysbin" stop furimadeck-queue.service
+          permission STOP_TIMER "$sysbin" stop furimadeck-scheduler.timer
+          permission RESTART_QUEUE "$sysbin" restart furimadeck-queue.service
+          permission RESTART_TIMER "$sysbin" restart furimadeck-scheduler.timer
+          permission APACHE_RELOAD "$sysbin" reload apache2
+          permission STOP_BOTH "$sysbin" stop furimadeck-queue.service furimadeck-scheduler.timer
+          if [[ -e public/hot ]]; then echo PUBLIC_HOT_PRESENT; else echo NO_PUBLIC_HOT; fi
+          if [[ -x /usr/bin/php && "$(readlink -f "$(command -v php)")" == "$(readlink -f /usr/bin/php)" ]]; then echo PHP_BINARY_OK; else echo PHP_BINARY_MISMATCH; fi
+          latest="$home/.furimadeck-cd-backups/cd-51209850830"
+          if [[ -d "$latest" && ! -L "$latest" && "$(stat -c '%u:%a' "$latest")" == "$EUID:700" ]]; then
+              if (cd "$latest"; sha256sum -c SHA256SUMS >/dev/null 2>&1); then echo LATEST_BACKUP_INTEGRITY_OK; else echo LATEST_BACKUP_INTEGRITY_FAIL; fi
+          fi
+          envgid="$(stat -c '%g' .env)"
+          if [[ " $(id -G) " == *" $envgid "* ]]; then echo ENV_GROUP_AVAILABLE; else echo ENV_GROUP_UNAVAILABLE; fi
+          if [[ -w .env && -w . ]]; then echo ENV_AND_ROOT_WRITABLE; else echo ENV_OR_ROOT_NOT_WRITABLE; fi
+          /usr/bin/php -d display_errors=0 -d log_errors=0 -f /dev/stdin <<'PHP'
+          <?php
+          declare(strict_types=1);
+          error_reporting(0);
+          $stage='load';
+          try {
+              $root='/var/www/furimadeck';
+              require $root.'/vendor/autoload.php';
+              $before=file_get_contents($root.'/.env');
+              $values=Dotenv\Dotenv::createArrayBacked($root)->load();
+              $stage='transform';
+              $change=['FURIMADECK_FREE_BETA_ENABLED'=>'true','FURIMADECK_STRIPE_SECRET'=>'','FURIMADECK_STRIPE_WEBHOOK_SECRET'=>'','FURIMADECK_STRIPE_PRICE_ID'=>'','FURIMADECK_STRIPE_PORTAL_CONFIGURATION_ID'=>''];
+              $new=$before;
+              foreach ($change as $key=>$value) {
+                  $pattern='/^[ \t]*(?:export[ \t]+)?'.preg_quote($key,'/').'[ \t]*=[^\r\n]*/m';
+                  $new=preg_replace_callback($pattern,static fn()=> $key.'='.$value,$new,-1,$count);
+                  if ($new===null || $count>1) throw new RuntimeException();
+                  if ($count===0) $new.=(str_ends_with($new,"\n")?'':"\n").$key.'='.$value."\n";
+              }
+              echo "TRANSFORM_OK\n";
+              $stage='parse';
+              $after=Dotenv\Dotenv::parse($new);
+              $stage='five_keys';
+              foreach ($change as $key=>$value) if (!array_key_exists($key,$after) || $after[$key]!==$value) throw new RuntimeException();
+              echo "FIVE_KEYS_OK\n";
+              $stage='other_keys';
+              foreach ($change as $key=>$value) { unset($values[$key],$after[$key]); }
+              ksort($values);ksort($after);
+              if ($values!==$after) throw new RuntimeException();
+              echo "OTHER_KEYS_UNCHANGED\n";
+          } catch(Throwable) { echo "CONFIG_DIAG_FAIL=".$stage."\n"; }
+          PHP
+          echo DIAGNOSIS_COMPLETE
+          REMOTE
