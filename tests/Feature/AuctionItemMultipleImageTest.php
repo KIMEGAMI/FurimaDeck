@@ -96,6 +96,7 @@ class AuctionItemMultipleImageTest extends TestCase
 
         $this->assertDatabaseMissing('auction_items', ['management_id' => 'IMAGES-001']);
     }
+
     public function test_account_deletion_removes_additional_product_images(): void
     {
         Storage::fake('public');
