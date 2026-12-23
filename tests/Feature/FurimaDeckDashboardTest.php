@@ -47,6 +47,8 @@ class FurimaDeckDashboardTest extends TestCase
         $this->actingAs($user)->get(route('furimadeck-dashboard'))
             ->assertOk()
             ->assertSee(route('suppliers.index'), false)
+            ->assertSee(route('listings.index'), false)
+            ->assertSee('設定・サポート')
             ->assertSee(route('products.imports.create'), false)
             ->assertSee(route('furimadeck-sales.index'), false)
             ->assertSee(route('furimadeck-analytics.advanced'), false)

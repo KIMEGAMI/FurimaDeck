@@ -1,3 +1,6 @@
+@if (config('furimadeck_beta.free_beta_enabled', false))
+    @include('welcome-free-beta')
+@else
 @php
     $siteName = config('seo.site_name', 'FurimaDeck');
     $premiumPrice = (int) config('furimadeck.billing.monthly_price_jpy');
@@ -237,3 +240,5 @@
     </footer>
 </body>
 </html>
+
+@endif
