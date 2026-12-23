@@ -148,7 +148,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('products.images.show');
         Route::patch('/products/{product}/images/order', [ProductController::class, 'reorderImages'])->name('products.images.order');
         Route::delete('/products/{product}/images/{image}', [ProductController::class, 'destroyImage'])->name('products.images.destroy');
-        Route::resource('products', ProductController::class)->except('show');
+        Route::patch('/products/{product}/inventory', [ProductController::class, 'adjustInventory'])->name('products.inventory.adjust');
+        Route::resource('products', ProductController::class);
         Route::resource('listings', ListingController::class)->except('show');
         Route::get('/suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
         Route::post('/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');

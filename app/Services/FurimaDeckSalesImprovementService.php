@@ -14,14 +14,14 @@ class FurimaDeckSalesImprovementService
     private const VALID_SALE_STATUSES = ['pending', 'awaiting_shipment', 'shipped', 'completed'];
 
     /** @return array<string, array<int, array<string, mixed>>> */
-    public function actions(User $user, ?CarbonImmutable $today = null): array
+    public function actions(User $user, ?CarbonImmutable $today = null, ?int $stagnantDays = null): array
     {
         $today ??= CarbonImmutable::now();
         $products = $user->products()->with(['category.parent.parent', 'listings.marketplace', 'sales'])->get();
         $sales = $user->sales()->with(['product.category.parent.parent', 'listing.marketplace'])->whereIn('status', self::VALID_SALE_STATUSES)->get();
 
         return [
-            'stagnant_stock' => $this->stagnantStock($products, $today),
+            'stagnant_stock' => $this->stagnantStock($products, $today, $stagnantDays),
             'price_review' => $this->priceReview($products, $sales, $today),
             'relist' => $this->relist($products, $today),
             'marketplace_change' => $this->marketplaceChange($products, $sales, $today),
@@ -30,17 +30,19 @@ class FurimaDeckSalesImprovementService
     }
 
     /** @param Collection<int, Product> $products */
-    private function stagnantStock(Collection $products, CarbonImmutable $today): array
+    private function stagnantStock(Collection $products, CarbonImmutable $today, ?int $stagnantDays): array
     {
         $thresholds = config('furimadeck.improvement.stagnant_days', [30, 60, 90]);
+
+        $minimum = $stagnantDays ?? $thresholds[0];
 
         return $products->filter(function (Product $product): bool {
             return $product->quantity_available > 0
                 && $product->purchase_date !== null
                 && ! $product->sales->contains(fn (Sale $sale): bool => in_array($sale->status, Sale::VALID_SOLD_STATUSES, true));
-        })->map(function (Product $product) use ($today, $thresholds): array {
+        })->map(function (Product $product) use ($today, $thresholds, $minimum): array {
             $days = $product->purchase_date->diffInDays($today, false);
-            $level = $days < 0 ? null : ($days >= $thresholds[2] ? 'high' : ($days >= $thresholds[1] ? 'medium' : ($days >= $thresholds[0] ? 'notice' : null)));
+            $level = $days < $minimum ? null : ($days >= $thresholds[2] ? 'high' : ($days >= $thresholds[1] ? 'medium' : 'notice'));
 
             return ['product_id' => $product->id, 'product_name' => $product->product_name, 'stagnant_days' => $days, 'priority' => $level, 'purchase_amount' => (int) $product->purchase_unit_cost * (int) $product->quantity_available];
         })->filter(static fn (array $item): bool => $item['priority'] !== null)->values()->all();

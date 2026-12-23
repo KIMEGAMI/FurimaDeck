@@ -14,6 +14,7 @@
         $navigationGroups[] = ['label' => '商品管理', 'items' => [
             ['label' => '商品一覧', 'route' => 'products.index', 'match' => ['products.index', 'products.show', 'products.edit'], 'icon' => 'products'],
             ['label' => '商品を登録', 'route' => 'products.create', 'match' => ['products.create'], 'icon' => 'add'],
+            ['label' => '出品一覧', 'route' => 'listings.index', 'match' => ['listings.*'], 'icon' => 'listings'],
             ['label' => '仕入先', 'route' => 'suppliers.index', 'match' => ['suppliers.*'], 'icon' => 'suppliers'],
         ]];
             $navigationGroups[] = ['label' => 'データ', 'items' => [
@@ -38,7 +39,7 @@
         if (! $freeBetaEnabled) {
             $accountItems[] = ['label' => '確定申告・会計', 'route' => 'furimadeck-accounting.index', 'match' => ['furimadeck-accounting.*'], 'icon' => 'csv'];
         }
-        $navigationGroups[] = ['label' => 'アカウント', 'items' => $accountItems];
+        $navigationGroups[] = ['label' => '設定・サポート', 'items' => $accountItems];
         if ($isAdmin) {
             $navigationGroups[] = ['label' => '管理者', 'items' => [
                 ['label' => '管理者画面', 'route' => 'admin.maintenance.index', 'match' => ['admin.maintenance.*'], 'icon' => 'settings'],

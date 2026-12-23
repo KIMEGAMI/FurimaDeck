@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Marketplace;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductInventoryEvent;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ProductCategoryFilterTest extends TestCase
@@ -99,5 +101,45 @@ class ProductCategoryFilterTest extends TestCase
             'quantity_available' => 1,
             'inventory_status' => 'in_stock',
         ]);
+    }
+
+    public function test_product_detail_is_visible_only_to_its_owner(): void
+    {
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $category = $this->createCategory('確認用分類', 'detail-classification');
+        $this->createProduct($owner, 'DETAIL-001', '所有者の商品', $category->id);
+        $product = $owner->products()->where('internal_sku', 'DETAIL-001')->firstOrFail();
+
+        $this->actingAs($owner)->get(route('products.show', $product))
+            ->assertOk()
+            ->assertSee('商品詳細')
+            ->assertSee('所有者の商品')
+            ->assertSee(route('products.edit', $product), false);
+
+        $this->actingAs($other)->get(route('products.show', $product))->assertNotFound();
+    }
+
+    public function test_manual_stock_adjustment_is_owner_only_and_idempotent(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $category = $this->createCategory('在庫調整分類', 'inventory-adjustment-category');
+        $this->createProduct($owner, 'STOCK-ADJ-001', '在庫調整商品', $category->id);
+        $product = $owner->products()->where('internal_sku', 'STOCK-ADJ-001')->firstOrFail();
+        $product->update(['quantity_available' => 1, 'inventory_status' => 'in_stock']);
+        $payload = ['target_quantity' => 0, 'reason' => '棚卸で現物を確認できなかった', 'adjustment_token' => (string) Str::uuid()];
+        $url = route('products.inventory.adjust', $product);
+
+        $this->actingAs($other)->patch($url, $payload)->assertNotFound();
+        $this->actingAs($owner)->from(route('products.show', $product))->patch($url, $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($owner)->patch($url, $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(0, (int) $product->fresh()->quantity_available);
+        $this->assertSame(1, ProductInventoryEvent::query()
+            ->where('product_id', $product->id)
+            ->where('event_type', ProductInventoryEvent::TYPE_INVENTORY_ADJUSTMENT)
+            ->count());
     }
 }

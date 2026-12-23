@@ -129,4 +129,23 @@ class FurimaDeckExternalSalesImportTest extends TestCase
         $this->assertSame(1, $batch->success_rows);
         $this->assertSame(0, $batch->failed_rows);
     }
+
+    public function test_header_only_marketplace_csv_does_not_create_an_empty_preview_batch(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $header = '注文番号,明細番号,明細種別,購入日,支払日,発送日,売上移転日,キャンセル日,商品名,数量,通貨,販売利益,売上（税込）,メルカリ便送料（税込）,送料（税込）,販売手数料（税込）,販売手数料率（%）,クーポン割引金額,クーポンID,ショップ名,インボイス対象金額合計（販売手数料 + メルカリ便送料）,インボイス対象税率,伝票番号,請求書発行事業者';
+
+        $this->actingAs($user)->post(route('furimadeck-sales.import.mercari-shops-preview'), [
+            'mercari_shops_csv_file' => UploadedFile::fake()->createWithContent('mercari.csv', $header."\n\n"),
+        ])->assertSessionHasErrors(['mercari_shops_csv_file' => 'CSVに売上明細がありません。明細行を含むレポートを再ダウンロードしてください。']);
+
+        $this->actingAs($user)->post(route('furimadeck-sales.import.mercari-shops-preview'), [
+            'mercari_shops_csv_file' => UploadedFile::fake()->createWithContent('missing-columns.csv', "注文番号,明細番号\n"),
+        ])->assertSessionHasErrors(['mercari_shops_csv_file']);
+        $this->assertStringContainsString('CSVに必要な列がありません。', session('errors')->first('mercari_shops_csv_file'));
+
+        $this->assertDatabaseCount('import_batches', 0, 'furimadeck');
+        $this->assertDatabaseCount('sales', 0, 'furimadeck');
+    }
 }

@@ -126,6 +126,70 @@ jobs:
           grep -qx 'FURIMADECK_STRIPE_PORTAL_CONFIGURATION_ID=' "$d/.env"
           grep -qx 'UNRELATED_VALUE=preserved' "$d/.env"
           echo ATOMIC_CONFIG_DUPLICATE_REHEARSAL_OK
+      - name: Rehearse existing beta fresh backup without config modification
+        run: |
+          set -euo pipefail
+          test ! -e /var/www/furimadeck
+          test ! -e "$HOME/.furimadeck-cd-backups"
+          if ! test -x /usr/bin/mariadb || ! test -x /usr/bin/mariadb-dump; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq mariadb-client
+          fi
+          sudo install -d -m 0750 -o "$(id -u)" -g "$(id -g)" /var/www/furimadeck
+          git clone --quiet --local "$GITHUB_WORKSPACE" /var/www/furimadeck
+          cd /var/www/furimadeck
+          git switch -C main --quiet
+          sha="$(git rev-parse HEAD)"
+          ln -s "$GITHUB_WORKSPACE/vendor" vendor
+          cat > .env <<'ENV'
+          APP_KEY=synthetic
+          DB_CONNECTION=furimadeck
+          FURIMADECK_DB_DRIVER=mysql
+          FURIMADECK_DB_HOST=127.0.0.1
+          FURIMADECK_DB_PORT=3306
+          FURIMADECK_DB_DATABASE=furimadeck
+          FURIMADECK_DB_USERNAME=root
+          FURIMADECK_DB_PASSWORD=
+          FURIMADECK_FREE_BETA_ENABLED=true
+          FURIMADECK_PRODUCT_IMAGE_DISK=local
+          ENV
+          chmod 600 .env
+          /usr/bin/mariadb --host=127.0.0.1 --user=root <<'SQL'
+          CREATE DATABASE furimadeck;
+          USE furimadeck;
+          CREATE TABLE users (id INT PRIMARY KEY, subscription_plan VARCHAR(30), subscription_status VARCHAR(30), stripe_subscription_id VARCHAR(80), premium_ends_at DATETIME) ENGINE=InnoDB;
+          CREATE TABLE product_images (id INT PRIMARY KEY) ENGINE=InnoDB;
+          CREATE TABLE synthetic_record (id INT PRIMARY KEY, name VARCHAR(80)) ENGINE=InnoDB;
+          INSERT INTO synthetic_record VALUES(1,'synthetic-preservation-test');
+          SQL
+          base="$HOME/.furimadeck-cd-backups"
+          umask 077
+          mkdir -m 700 "$base" "$base/cd-1"
+          prior="$base/cd-1"
+          printf 'prior synthetic configuration\n' > "$prior/app.env"
+          printf 'prior synthetic DB\n' > "$prior/database.sql"
+          tar -cf "$prior/storage.tar" --files-from /dev/null
+          printf '%s\n' "$sha" > "$prior/source-sha"
+          printf 'furimadeck\n' > "$prior/database-name"
+          printf 'synthetic only\n' > "$prior/image-policy"
+          (cd "$prior"; sha256sum app.env database.sql storage.tar source-sha database-name image-policy > SHA256SUMS)
+          printf '{}' > storage/framework/down
+          stub="$(mktemp -d)"
+          cat > "$stub/systemctl" <<'SH'
+          #!/usr/bin/env bash
+          [[ "$1" == is-active && ( "$2" == furimadeck-queue.service || "$2" == furimadeck-scheduler.timer ) ]] || exit 1
+          printf '%s\n' inactive
+          exit 3
+          SH
+          chmod 700 "$stub/systemctl"
+          before="$(sha256sum .env)"
+          PATH="$stub:$PATH" bash scripts/cd/prepare-beta-cutover.sh check_existing "$sha" cd-1 2
+          PATH="$stub:$PATH" bash scripts/cd/prepare-beta-cutover.sh backup_existing "$sha" cd-1 2
+          test "$(sha256sum .env)" = "$before"
+          cmp -s .env "$base/cd-2/app.env"
+          (cd "$base/cd-2"; sha256sum -c SHA256SUMS >/dev/null)
+          grep -q 'synthetic-preservation-test' "$base/cd-2/database.sql"
+          echo EXISTING_BETA_PRESERVATION_REHEARSAL_OK
       - name: Build locked frontend
         run: |
           set -euo pipefail
