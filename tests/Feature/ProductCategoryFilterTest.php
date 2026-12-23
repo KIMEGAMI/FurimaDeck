@@ -100,4 +100,21 @@ class ProductCategoryFilterTest extends TestCase
             'inventory_status' => 'in_stock',
         ]);
     }
+
+    public function test_product_detail_is_visible_only_to_its_owner(): void
+    {
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $category = $this->createCategory('確認用分類', 'detail-classification');
+        $this->createProduct($owner, 'DETAIL-001', '所有者の商品', $category->id);
+        $product = $owner->products()->where('internal_sku', 'DETAIL-001')->firstOrFail();
+
+        $this->actingAs($owner)->get(route('products.show', $product))
+            ->assertOk()
+            ->assertSee('商品詳細')
+            ->assertSee('所有者の商品')
+            ->assertSee(route('products.edit', $product), false);
+
+        $this->actingAs($other)->get(route('products.show', $product))->assertNotFound();
+    }
 }

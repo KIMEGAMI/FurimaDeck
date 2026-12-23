@@ -213,6 +213,13 @@ class ProductController extends Controller
         return redirect()->route('products.index')->with('success', '商品を登録しました。');
     }
 
+    public function show(Request $request, Product $product): View
+    {
+        $this->ensureOwner($request, $product);
+
+        return view('products.show', ['product' => $product->load(['supplier', 'category'])]);
+    }
+
     public function edit(Request $request, Product $product): View
     {
         $this->ensureOwner($request, $product);

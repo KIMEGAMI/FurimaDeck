@@ -91,7 +91,7 @@
                             $profitTotal = (int) $product->validSales->sum('net_profit');
                         @endphp
                         <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow">
-                            <a href="{{ route('products.edit', $product) }}" class="block">
+                            <a href="{{ route('products.show', $product) }}" class="block">
                                 <div class="relative aspect-[4/3] bg-slate-200">
                                     @if ($image)
                                         <img src="{{ route('products.images.show', ['product' => $product, 'image' => $image, 'variant' => 'thumbnail']) }}" alt="{{ $product->product_name }}" class="h-full w-full object-cover">
@@ -130,7 +130,7 @@
                                     @if ($product->quantity_available > 0)
                                         <a href="{{ route('furimadeck-sales.create', ['product_id' => $product->id]) }}" class="rounded-xl bg-emerald-700 px-3 py-3 text-center text-sm font-bold text-white transition hover:bg-emerald-800">売上を記録</a>
                                     @endif
-                                    <a href="{{ route('products.edit', $product) }}" class="rounded-xl bg-blue-700 px-3 py-3 text-center text-sm font-bold text-white transition hover:bg-blue-800">詳細・編集</a>
+                                    <a href="{{ route('products.show', $product) }}" class="rounded-xl bg-blue-700 px-3 py-3 text-center text-sm font-bold text-white transition hover:bg-blue-800">商品詳細</a>
                                 </div>
                             </div>
                         </article>
