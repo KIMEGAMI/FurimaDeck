@@ -7,7 +7,8 @@ test('free beta browser screen parity', async ({ page }) => {
   await expect(page.locator('body')).toHaveClass(/\bfd-public-shell\b.*\bfd-home\b/);
   await expect(page.getByRole('link', { name: 'できること', exact: true }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: '販売分析', exact: true }).first()).toBeVisible();
-  await expect(page.locator('a.text-lime-300').first()).toBeVisible();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 23, 42)');
+  await expect(page.locator('a.text-lime-300').first()).toHaveCSS('color', 'rgb(190, 242, 100)');
   await expect(page.getByText(/商品は最大100件、画像は商品ごとに最大10枚、1枚あたり最大1MB/).first()).toBeVisible();
   await expect(page.getByText(/商品登録50件|月額980円/)).toHaveCount(0);
 

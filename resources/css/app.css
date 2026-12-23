@@ -993,3 +993,21 @@ body {
         transition-duration: 0.01ms !important;
     }
 }
+
+
+/* Beta public landing only: retain the dark and lime development palette. */
+.fd-free-beta-public {
+    --color-fd-canvas: #0f172a;
+    --color-fd-surface: #020617;
+    --color-fd-surface-tint: #1e293b;
+    --color-fd-ink: #f8fafc;
+    --color-fd-border: #475569;
+    --color-fd-muted: #cbd5e1;
+    --color-fd-brand: #bef264;
+    --color-fd-brand-strong: #bef264;
+    --color-fd-brand-ink: #0f172a;
+}
+
+.fd-free-beta-public :is(a, button).bg-lime-300:hover {
+    background-color: #a3e635 !important;
+}

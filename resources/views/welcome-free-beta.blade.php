@@ -108,7 +108,7 @@
         <script type="application/ld+json">@json($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)</script>
     @endforeach
 </head>
-<body class="fd-public-shell fd-home antialiased">
+<body class="fd-public-shell fd-home fd-free-beta-public antialiased">
     <header class="sticky inset-x-0 top-0 z-30 border-b border-white/10 bg-slate-950/90 backdrop-blur-xl">
         <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
             <a href="{{ route('home') }}" class="shrink-0 text-lg font-black tracking-[0.08em] text-lime-300" aria-label="FurimaDeck トップページ">FurimaDeck</a>
