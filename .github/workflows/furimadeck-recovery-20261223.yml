@@ -1,4 +1,4 @@
-name: FurimaDeck one-time CD recovery diagnosis
+name: FurimaDeck authorized old application recovery
 on:
   push:
     branches: [codex/free-beta-r2-20261222]
@@ -14,7 +14,7 @@ jobs:
     environment: production
     timeout-minutes: 8
     steps:
-      - name: Verify the old deployment and exact existing sudo permissions
+      - name: Reopen the verified unchanged old deployment only
         env:
           DEPLOY_HOST: ${{ secrets.FURIMADECK_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.FURIMADECK_DEPLOY_USER }}
@@ -66,4 +66,15 @@ jobs:
           permission APACHE_RELOAD "$sysbin" reload apache2
           permission STOP_BOTH "$sysbin" stop furimadeck-queue.service furimadeck-scheduler.timer
           echo DIAGNOSIS_COMPLETE
+          [[ -f storage/framework/down && ! -L storage/framework/down ]]
+          for unit in furimadeck-queue.service furimadeck-scheduler.timer apache2; do systemctl is-active --quiet "$unit"; done
+          [[ "$(git rev-parse HEAD)" == 320758d082bc1552dfc6a8743dc831f74752b894 && -z "$(git status --porcelain)" ]]
+          cmp -s .env "$original/app.env"
+          sudo -n -l -u www-data "$phpbin" artisan up >/dev/null 2>&1
+          sudo -n -u www-data "$phpbin" artisan up
+          [[ ! -e storage/framework/down ]]
+          code="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code}' https://furimadeck.kimegami.jp/up)"
+          [[ "$code" == 200 ]]
+          echo OLD_RELEASE_HEALTH_200
+          echo OLD_RELEASE_RECOVERY_COMPLETE
           REMOTE
