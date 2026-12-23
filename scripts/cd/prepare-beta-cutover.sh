@@ -32,6 +32,11 @@ for f in app.env database.sql storage.tar source-sha database-name image-policy 
 cmp -s .env "$prior/app.env"
 [[ -w .env && -w "$root" && "$(stat -c '%u' .env)" == "$EUID" ]]
 envmode="$(stat -c '%a' .env)"; (( (8#$envmode & 027) == 0 ))
+envgid="$(stat -c '%g' .env)"
+dirmode="$(stat -c '%a' "$root")"
+if [[ " $(id -G) " != *" $envgid "* ]]; then
+    [[ "$(stat -c '%g' "$root")" == "$envgid" ]] && (( (8#$dirmode & 2000) != 0 ))
+fi
 if command -v getfacl >/dev/null 2>&1; then
     acl="$(getfacl -cp -- .env 2>/dev/null)"
     if grep -Eq '^(user:[^:]+:|group:[^:]+:|mask::)' <<< "$acl"; then exit 1; fi
@@ -158,13 +163,19 @@ try {
     $new=$before;
     foreach ($change as $key=>$value) {
         $pattern='/^[ \t]*(?:export[ \t]+)?'.preg_quote($key,'/').'[ \t]*=[^\r\n]*/m';
-        $new=preg_replace_callback($pattern,static fn()=> $key.'='.$value,$new,-1,$count);
-        if ($new===null || $count>1) throw new RuntimeException();
+        $seen=0;
+        $new=preg_replace_callback($pattern,static function() use ($key,$value,&$seen): string {
+            return ++$seen===1 ? $key.'='.$value : '';
+        },$new,-1,$count);
+        if ($new===null || ($count>1 && ($key!=='FURIMADECK_STRIPE_WEBHOOK_SECRET' || $count!==2))) throw new RuntimeException();
         if ($count===0) $new.=(str_ends_with($new,"\n")?'':"\n").$key.'='.$value."\n";
     }
     if (!is_string($tmp=tempnam($root,'.env.cd-'))) throw new RuntimeException();
     if (dirname(realpath($tmp))!==$root || file_put_contents($tmp,$new,LOCK_EX)!==strlen($new)) throw new RuntimeException();
-    if (!chgrp($tmp,$stat['gid']) || !chmod($tmp,$stat['mode']&0777)) throw new RuntimeException();
+    clearstatcache(true,$tmp);
+    $created=stat($tmp);
+    if ($created===false || ($created['gid']!==$stat['gid'] && !chgrp($tmp,$stat['gid']))) throw new RuntimeException();
+    if (!chmod($tmp,$stat['mode']&0777)) throw new RuntimeException();
     clearstatcache(true,$tmp);
     $tstat=stat($tmp);
     if ($tstat['uid']!==$stat['uid'] || $tstat['gid']!==$stat['gid'] || ($tstat['mode']&0777)!==($stat['mode']&0777)) throw new RuntimeException();
