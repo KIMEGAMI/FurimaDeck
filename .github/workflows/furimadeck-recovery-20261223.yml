@@ -74,6 +74,9 @@ jobs:
           fi
           envgid="$(stat -c '%g' .env)"
           if [[ " $(id -G) " == *" $envgid "* ]]; then echo ENV_GROUP_AVAILABLE; else echo ENV_GROUP_UNAVAILABLE; fi
+          dirgid="$(stat -c '%g' .)"
+          dirmode="$(stat -c '%a' .)"
+          if [[ "$dirgid" == "$envgid" ]] && (( (8#$dirmode & 2000) != 0 )); then echo ENV_GROUP_INHERITED; else echo ENV_GROUP_NOT_INHERITED; fi
           if [[ -w .env && -w . ]]; then echo ENV_AND_ROOT_WRITABLE; else echo ENV_OR_ROOT_NOT_WRITABLE; fi
           /usr/bin/php -d display_errors=0 -d log_errors=0 -f /dev/stdin <<'PHP'
           <?php
@@ -91,7 +94,8 @@ jobs:
               foreach ($change as $key=>$value) {
                   $pattern='/^[ \t]*(?:export[ \t]+)?'.preg_quote($key,'/').'[ \t]*=[^\r\n]*/m';
                   $new=preg_replace_callback($pattern,static fn()=> $key.'='.$value,$new,-1,$count);
-                  if ($new===null || $count>1) throw new RuntimeException();
+                  printf("KEY_COUNT_%s=%d\n",$key,$count);
+                  if ($new===null) throw new RuntimeException();
                   if ($count===0) $new.=(str_ends_with($new,"\n")?'':"\n").$key.'='.$value."\n";
               }
               echo "TRANSFORM_OK\n";
