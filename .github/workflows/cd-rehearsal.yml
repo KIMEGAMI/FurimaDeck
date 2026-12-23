@@ -97,6 +97,35 @@ jobs:
           ENV
       - name: Install locked production PHP dependencies
         run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+      - name: Rehearse exact atomic beta configuration on synthetic duplicate keys
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          trap 'rm -f -- "$d/part2.php" "$d/.env" "$d/original.env" "$d/vendor"; rmdir -- "$d"' EXIT
+          chmod 2700 "$d"
+          ln -s "$GITHUB_WORKSPACE/vendor" "$d/vendor"
+          awk '/^<\?php$/ {n++; active=(n==2)} /^PHP$/ {active=0; next} active{print}' scripts/cd/prepare-beta-cutover.sh > "$d/part2.php"
+          cat > "$d/.env" <<'ENV'
+          APP_NAME=FurimaDeck
+          APP_ENV=production
+          FURIMADECK_STRIPE_SECRET=synthetic-1
+          FURIMADECK_STRIPE_WEBHOOK_SECRET=synthetic-2
+          FURIMADECK_STRIPE_WEBHOOK_SECRET=synthetic-3
+          FURIMADECK_STRIPE_PRICE_ID=synthetic-4
+          UNRELATED_VALUE=preserved
+          ENV
+          chmod 640 "$d/.env"
+          cp "$d/.env" "$d/original.env"
+          before="$(stat -c '%u:%g:%a' "$d/.env")"
+          php "$d/part2.php" "$d" "$d/original.env"
+          test "$(stat -c '%u:%g:%a' "$d/.env")" = "$before"
+          test "$(grep -c '^FURIMADECK_STRIPE_WEBHOOK_SECRET=$' "$d/.env")" = 1
+          grep -qx 'FURIMADECK_FREE_BETA_ENABLED=true' "$d/.env"
+          grep -qx 'FURIMADECK_STRIPE_SECRET=' "$d/.env"
+          grep -qx 'FURIMADECK_STRIPE_PRICE_ID=' "$d/.env"
+          grep -qx 'FURIMADECK_STRIPE_PORTAL_CONFIGURATION_ID=' "$d/.env"
+          grep -qx 'UNRELATED_VALUE=preserved' "$d/.env"
+          echo ATOMIC_CONFIG_DUPLICATE_REHEARSAL_OK
       - name: Build locked frontend
         run: |
           set -euo pipefail
