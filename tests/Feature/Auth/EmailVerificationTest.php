@@ -68,7 +68,7 @@ class EmailVerificationTest extends TestCase
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
     }
 
-    public function test_email_verification_link_does_not_authenticate_guests(): void
+    public function test_email_verification_link_verifies_without_authenticating_unrelated_guests(): void
     {
         $user = User::factory()->unverified()->create();
 
@@ -82,8 +82,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($verificationUrl);
 
-        Event::assertNotDispatched(Verified::class);
-        $this->assertFalse($user->fresh()->hasVerifiedEmail());
+        Event::assertDispatched(Verified::class);
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
         $this->assertGuest();
         $response->assertRedirect(route('login'));
     }
