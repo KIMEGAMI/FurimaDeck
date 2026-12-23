@@ -88,6 +88,7 @@ class FurimaDeckRestoreCsvService
     public function commit(User $user, array $values): string
     {
         return DB::transaction(function () use ($user, $values): string {
+            app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($user, 0);
             if (Product::query()->where('user_id', $user->id)->where('internal_sku', $values['management_id'])->lockForUpdate()->exists()) {
                 return 'skipped';
             }
@@ -101,6 +102,7 @@ class FurimaDeckRestoreCsvService
                 throw new RuntimeException('SOLD商品のSOLD日は必須です。');
             }
             $categoryId = $this->categoryId($values);
+            app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($user);
             $product = $user->products()->create([
                 'internal_sku' => $values['management_id'],
                 'product_name' => $values['title'],

@@ -39,6 +39,62 @@ class FurimaDeckDashboardTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_free_beta_navigation_hides_billing_and_accounting_for_free_users(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+
+        $this->actingAs($user)->get(route('furimadeck-dashboard'))
+            ->assertOk()
+            ->assertSee(route('suppliers.index'), false)
+            ->assertSee(route('products.imports.create'), false)
+            ->assertSee(route('furimadeck-sales.index'), false)
+            ->assertSee(route('furimadeck-analytics.advanced'), false)
+            ->assertDontSee(route('furimadeck-billing.index'), false)
+            ->assertDontSee(route('furimadeck-accounting.index'), false);
+
+        $this->actingAs($user)->get(route('furimadeck-account.edit'))
+            ->assertOk()
+            ->assertDontSee(route('furimadeck-billing.index'), false);
+    }
+
+    public function test_free_beta_allows_business_features_without_a_subscription(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+
+        $this->actingAs($user);
+        foreach ([
+            'furimadeck-sales.index',
+            'products.imports.create',
+            'furimadeck-analytics.advanced',
+            'furimadeck-improvement.index',
+        ] as $route) {
+            $this->get(route($route))->assertOk();
+        }
+
+        $this->get(route('furimadeck-accounting.index'))->assertNotFound();
+        $this->post(route('furimadeck-billing.checkout'))->assertRedirect()->assertSessionHas('error');
+    }
+
+    public function test_free_beta_preserves_billing_access_for_existing_subscribers(): void
+    {
+        config()->set('furimadeck_beta.free_beta_enabled', true);
+        $user = User::factory()->create([
+            'email_verified_at' => now(),
+            'subscription_plan' => User::SUBSCRIPTION_ACTIVE,
+            'subscription_status' => 'active',
+        ]);
+
+        $this->actingAs($user)->get(route('furimadeck-dashboard'))
+            ->assertOk()
+            ->assertSee(route('furimadeck-billing.index'), false)
+            ->assertDontSee(route('furimadeck-accounting.index'), false);
+        $this->actingAs($user)->get(route('furimadeck-account.edit'))
+            ->assertOk()
+            ->assertSee(route('furimadeck-billing.index'), false);
+    }
+
     public function test_verified_user_can_view_their_dashboard_summary(): void
     {
         $user = User::factory()->create(['email_verified_at' => now()]);
@@ -92,27 +148,22 @@ class FurimaDeckDashboardTest extends TestCase
             ->assertSee('aria-label="次の月を表示"', false);
     }
 
-    public function test_desktop_navigation_dropdowns_open_by_click_and_close_when_pointer_leaves(): void
+    public function test_navigation_exposes_sidebar_and_mobile_menu_controls(): void
     {
         $user = User::factory()->create(['email_verified_at' => now()]);
 
         $this->actingAs($user)
             ->get(route('furimadeck-dashboard'))
             ->assertOk()
+            ->assertSee('fd-navigation', false)
+            ->assertSee('fd-nav-content', false)
+            ->assertSee('aria-controls="fd-nav-content"', false)
+            ->assertSee('@click="open = ! open"', false)
+            ->assertSee('@keydown.escape="open = false"', false)
             ->assertSee('商品管理')
             ->assertSee('商品一覧')
-            ->assertSee('分析')
+            ->assertSee('仕入先')
             ->assertSee('売上分析')
-            ->assertSee('ジャンル別分析')
-            ->assertSee('アカウント')
-            ->assertSee('メニュー')
-            ->assertSee('relative z-50 border-b', false)
-            ->assertSee('text-cyan-200">商品管理</p>', false)
-            ->assertSee('text-cyan-200">分析</p>', false)
-            ->assertSee('text-cyan-200">アカウント</p>', false)
-            ->assertSee('@mouseleave="$el.open = false"', false)
-            ->assertSee('@keydown.escape="$el.open = false"', false)
-            ->assertDontSee('top-full z-50 mt-2', false)
-            ->assertDontSee('class="group relative" open', false);
+            ->assertSee('アカウント');
     }
 }

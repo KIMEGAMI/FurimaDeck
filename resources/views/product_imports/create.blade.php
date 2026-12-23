@@ -1,6 +1,6 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="text-2xl font-black text-cyan-200">CSV管理</h2></x-slot>
-    <div class="min-h-screen bg-slate-100 py-8"><div class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8">
+    <x-slot name="header"><h2 class="text-2xl font-black text-black">CSV管理</h2></x-slot>
+    <div class="furimadeck-management-background furimadeck-light-panels min-h-screen bg-slate-950/70 text-white py-8"><div class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8">
         <section class="rounded bg-white p-6 shadow">
             <h3 class="text-lg font-black text-slate-900">完全バックアップCSVを復元</h3>
             <p class="mt-2 text-sm text-slate-600">sellingは出品中、soldは売却済みとして復元します。既存の管理IDは上書きせずスキップします。</p>

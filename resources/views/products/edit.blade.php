@@ -1,7 +1,7 @@
 @php($sale = $product->validSales->first())
 <x-app-layout>
-    <x-slot name="header"><h2 class="text-2xl font-black text-cyan-200">商品編集</h2></x-slot>
-    <div class="min-h-screen bg-slate-100 py-8">
+    <x-slot name="header"><h2 class="text-2xl font-black text-black">商品編集</h2></x-slot>
+    <div class="furimadeck-management-background furimadeck-light-panels min-h-screen bg-slate-950/70 text-white py-8">
         <div class="mx-auto max-w-4xl px-4">
             @if(session('success'))<p class="mb-4 rounded bg-emerald-50 p-3 font-bold text-emerald-800">{{ session('success') }}</p>@endif
             @if(session('error'))<p class="mb-4 rounded bg-red-50 p-3 font-bold text-red-800">{{ session('error') }}</p>@endif

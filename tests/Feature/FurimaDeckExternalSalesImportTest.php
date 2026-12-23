@@ -36,6 +36,7 @@ class FurimaDeckExternalSalesImportTest extends TestCase
 
     public function test_yahoo_auction_sales_csv_creates_completed_sale_and_is_idempotent(): void
     {
+        config()->set('furimadeck_beta.free_beta_enabled', false);
         $user = User::factory()->create(['email_verified_at' => now(), 'subscription_plan' => User::SUBSCRIPTION_ACTIVE, 'subscription_status' => 'active']);
         $csv = "取扱内容,商品ID,取扱日,状態,決済金額,送料,落札システム利用料,販売手数料\nヤフオク商品,YAHOO-001,2026-09-01,売上金,2500,210,250,0\n";
         $this->actingAs($user)->post(route('furimadeck-sales.import.yahoo-auctions'), ['yahoo_csv_file' => UploadedFile::fake()->createWithContent('yahoo.csv', $csv)])->assertSessionHasNoErrors();
@@ -52,13 +53,14 @@ class FurimaDeckExternalSalesImportTest extends TestCase
         $this->actingAs($user)
             ->get(route('furimadeck-sales.index'))
             ->assertOk()
-            ->assertSee(route('furimadeck-sales.import.yahoo-auctions'))
-            ->assertSee(route('furimadeck-sales.import.mercari-shops'))
+            ->assertSee(route('furimadeck-sales.import.yahoo-auctions-preview'))
+            ->assertSee(route('furimadeck-sales.import.mercari-shops-preview'))
             ->assertSee('multipart/form-data', false);
     }
 
     public function test_mercari_shops_cancelled_rows_are_skipped_and_valid_rows_are_imported(): void
     {
+        config()->set('furimadeck_beta.free_beta_enabled', false);
         $user = User::factory()->create(['email_verified_at' => now(), 'subscription_plan' => User::SUBSCRIPTION_ACTIVE, 'subscription_status' => 'active']);
         $header = '注文番号,明細番号,明細種別,購入日,支払日,発送日,売上移転日,キャンセル日,商品名,数量,通貨,販売利益,売上（税込）,メルカリ便送料（税込）,送料（税込）,販売手数料（税込）,販売手数料率（%）,クーポン割引金額,クーポンID,ショップ名';
         $csv = implode("\n", [$header, 'ORDER-001,DETAIL-001,売上,2026-09-02,,,,,メルカリ商品,2,JPY,2250,3000,750,0,300,10,,,ショップ', 'ORDER-002,DETAIL-001,売上,2026-09-03,,,,2026-09-04,キャンセル商品,1,JPY,0,3000,0,0,300,10,,,ショップ']);

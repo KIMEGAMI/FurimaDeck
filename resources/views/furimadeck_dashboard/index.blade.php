@@ -10,9 +10,9 @@
         $freeBetaEnabled = (bool) config('furimadeck_beta.free_beta_enabled', false);
     @endphp
 
-    <div class="min-h-screen bg-slate-950/70 py-8 text-white" style="background-image: linear-gradient(rgba(2, 6, 23, 0.42), rgba(2, 6, 23, 0.76)), url('{{ asset('images/bg.png') }}'); background-attachment: fixed; background-position: center; background-size: cover;">
+    <div id="furimadeck-dashboard" class="min-h-screen py-8">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <h1 class="sr-only">FurimaDeck Dashboard</h1>
+            <h1 class="fd-dashboard-title">ダッシュボード</h1>
 
             <section class="grid gap-4 lg:grid-cols-12">
                 <article class="rounded-2xl border border-amber-300/80 bg-black/80 p-4 shadow-2xl backdrop-blur-md lg:col-span-4">
@@ -52,7 +52,7 @@
                             <article class="rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-3"><h3 class="text-sm font-black text-cyan-100">目標まであと¥{{ number_format($dashboard['monthly_target'] - $currentMonth['sales']) }}</h3><p class="mt-2 text-xs font-semibold leading-5 text-slate-100">出品中商品の見直しと追加登録を検討してください。</p><a href="{{ route('products.create') }}" class="mt-3 inline-flex rounded-lg bg-white/15 px-3 py-1.5 text-xs font-black text-white hover:bg-white/25">商品を登録</a></article>
                         @endif
                         @if ($dashboard['stale_inventory_count'] === 0 && $currentMonth['sales'] >= $dashboard['monthly_target'])
-                            <article class="rounded-xl border border-emerald-300/30 bg-emerald-400/10 p-3"><h3 class="text-sm font-black text-emerald-100">良い状態を維持できています</h3><p class="mt-2 text-xs font-semibold leading-5 text-slate-100">売上、利益率、在庫状況が安定しています。ジャンル別分析で次の仕入れ候補を探してください。</p><a href="{{ $isPremium ? route('furimadeck-analytics.categories', ['month' => $month->format('Y-m')]) : route('furimadeck-billing.index') }}" class="mt-3 inline-flex rounded-lg bg-white/15 px-3 py-1.5 text-xs font-black text-white hover:bg-white/25">ジャンル分析</a></article>
+                            <article class="rounded-xl border border-emerald-300/30 bg-emerald-400/10 p-3"><h3 class="text-sm font-black text-emerald-100">良い状態を維持できています</h3><p class="mt-2 text-xs font-semibold leading-5 text-slate-100">売上、利益率、在庫状況が安定しています。ジャンル別分析で次の仕入れ候補を探してください。</p><a href="{{ ($isPremium || $freeBetaEnabled) ? route('furimadeck-analytics.categories', ['month' => $month->format('Y-m')]) : route('furimadeck-billing.index') }}" class="mt-3 inline-flex rounded-lg bg-white/15 px-3 py-1.5 text-xs font-black text-white hover:bg-white/25">ジャンル分析</a></article>
                         @endif
                     </div>
                 </article>
@@ -83,7 +83,7 @@
             <section class="mt-8 rounded-2xl border border-emerald-300/25 bg-slate-950/80 p-5 shadow-2xl backdrop-blur-md">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div><p class="text-xs font-black tracking-[0.18em] text-emerald-300">DATA PROTECTION</p><h2 class="mt-1 text-xl font-black text-white">データ保護とバックアップ</h2><p class="mt-2 max-w-3xl text-sm font-bold leading-7 text-slate-200">CSV取り込み、端末変更、データ整理の前には、商品・出品・販売のCSVを保存してください。</p></div>
-                    <a href="{{ $isPremium ? route('products.imports.create') : route('furimadeck-billing.index') }}" class="inline-flex items-center justify-center rounded-lg bg-emerald-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-emerald-300">{{ $isPremium ? 'CSV管理へ' : 'Premiumの詳細を見る' }}</a>
+                    <a href="{{ ($isPremium || $freeBetaEnabled) ? route('products.imports.create') : route('furimadeck-billing.index') }}" class="inline-flex items-center justify-center rounded-lg bg-emerald-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-emerald-300">{{ $isPremium || $freeBetaEnabled ? 'CSV管理へ' : 'Premiumの詳細を見る' }}</a>
                 </div>
             </section>
 
@@ -130,13 +130,32 @@
                 <article class="rounded-2xl border border-slate-700 bg-slate-950/85 p-5 shadow-xl backdrop-blur-md"><div class="flex items-center justify-between"><h2 class="text-lg font-black text-white">最近更新した商品</h2><a href="{{ route('products.index') }}" class="text-sm font-black text-emerald-300 hover:text-emerald-200">すべて見る</a></div><div class="mt-4 grid gap-3 sm:grid-cols-2">@forelse ($recentProducts as $product)<a href="{{ route('products.edit', $product) }}" class="rounded-xl border border-white/10 bg-white/5 p-3 hover:border-cyan-300/40 hover:bg-white/10"><p class="line-clamp-2 font-black text-white">{{ $product->product_name }}</p><p class="mt-2 text-xs font-bold text-cyan-200">商品ID: {{ $product->internal_sku }}</p><p class="mt-1 text-xs font-bold text-slate-300">在庫 {{ number_format($product->quantity_available) }}点</p></a>@empty<p class="rounded-xl bg-white/5 p-5 text-sm font-bold text-slate-200">まだ商品がありません。まず商品を登録すると、売上・在庫の分析が始まります。</p>@endforelse</div></article>
             </section>
 
-            @if (! config('furimadeck_beta.free_beta_enabled', false) || $isPremium)
+            @if ($isPremium || $freeBetaEnabled)
             <section class="mt-8 rounded-2xl border border-amber-300/25 bg-slate-950/80 p-5 shadow-xl backdrop-blur-md">
-                <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs font-black tracking-[0.18em] text-amber-300">SALES IMPROVEMENT</p><h2 class="mt-1 text-lg font-black text-white">今日の販売改善</h2></div><a href="{{ $isPremium ? route('furimadeck-improvement.index') : route('furimadeck-billing.index') }}" class="text-sm font-black text-amber-200 hover:text-amber-100">詳細を見る</a></div>
+                <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs font-black tracking-[0.18em] text-amber-300">SALES IMPROVEMENT</p><h2 class="mt-1 text-lg font-black text-white">今日の販売改善</h2></div><a href="{{ ($isPremium || $freeBetaEnabled) ? route('furimadeck-improvement.index') : route('furimadeck-billing.index') }}" class="text-sm font-black text-amber-200 hover:text-amber-100">詳細を見る</a></div>
                 <p class="mt-3 text-xs font-semibold text-slate-300">滞留在庫候補は仕入日基準、長期在庫は出品日基準で集計しています。</p><div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">@foreach (['stagnant_stock' => '滞留在庫', 'price_review' => '価格見直し', 'relist' => '再出品検討', 'marketplace_change' => '出品先変更', 'rebuy' => '再仕入れ候補'] as $key => $label)<div class="rounded-xl border border-white/10 bg-white/5 p-3"><p class="text-xs font-bold text-slate-200">{{ $label }}</p><p class="mt-2 text-2xl font-black text-white">{{ number_format(count($improvement[$key] ?? [])) }}件</p></div>@endforeach</div>
             </section>
             @endif
-            <section class="mt-8 rounded-2xl border border-slate-700 bg-slate-950/80 p-5 shadow-xl backdrop-blur-md"><h2 class="text-lg font-black text-white">今日やること</h2><div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">@foreach (['stock_check' => '在庫あり', 'awaiting_shipment' => '発送待ち', 'long_term_inventory' => '長期在庫', 'other_listing_checks' => '他サイト確認'] as $key => $label)<div class="rounded-xl bg-white/5 p-3"><p class="text-sm font-bold text-slate-200">{{ $label }}</p><p class="mt-2 text-2xl font-black text-white">{{ number_format($todayWork[$key]) }}件</p></div>@endforeach</div></section>
+            @php
+                $workLinks = [
+                    ['label' => '発送待ち', 'destination' => '取引履歴へ', 'count' => $todayWork['awaiting_shipment'], 'url' => route('furimadeck-sales.index'), 'premium' => true],
+                    ['label' => '長期在庫', 'destination' => '対象商品へ', 'count' => $todayWork['long_term_inventory'], 'url' => route('products.index', ['stale_days' => $dashboard['stale_inventory_days']])],
+                    ['label' => '他サイトの出品確認', 'destination' => '出品一覧へ', 'count' => $todayWork['other_listing_checks'], 'url' => route('listings.index')],
+                    ['label' => '在庫一覧', 'destination' => '商品一覧へ', 'count' => $todayWork['stock_check'], 'url' => route('products.index')],
+                ];
+            @endphp
+            <section class="fd-work-queue" aria-labelledby="fd-work-title">
+                <h2 id="fd-work-title">今日の確認</h2>
+                <div class="fd-work-list">
+                    @foreach ($workLinks as $work)
+                        @continue(($work['premium'] ?? false) && ! ($isPremium || $freeBetaEnabled))
+                        <a class="fd-work-link" href="{{ $work['url'] }}">
+                            <span>{{ $work['label'] }} <span class="fd-work-destination">{{ $work['destination'] }}</span></span>
+                            <span>{{ number_format($work['count']) }}件 <span aria-hidden="true">→</span></span>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
         </div>
     </div>
 

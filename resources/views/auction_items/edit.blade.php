@@ -118,7 +118,7 @@
                                     <input id="image" type="file" name="image" accept="image/jpeg,image/png,image/webp" class="mt-2 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-black file:text-slate-700">
                                 </div>
                             </div>
-                            <p class="mt-2 text-xs font-semibold text-slate-500">スマホでは「カメラで撮影」から背面カメラを起動できます。JPG / PNG / WEBP 対応。最大2MB。</p>
+                            <p class="mt-2 text-xs font-semibold text-slate-500">スマホでは「カメラで撮影」から背面カメラを起動できます。JPG / PNG / WEBP 対応。最大{{ ((config('furimadeck_beta.free_beta_enabled', false) ? min((int) config('furimadeck.product_images.max_size_kilobytes') * 1024, (int) config('furimadeck_beta.product_image_max_size_bytes')) : (int) config('furimadeck.product_images.max_size_kilobytes') * 1024)) / 1000000 }}MB。</p>
 
                             <div id="image-preview-wrap" class="mt-4 hidden">
                                 <p class="mb-2 text-xs font-black tracking-wider text-slate-600">選択中の画像</p>

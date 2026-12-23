@@ -100,6 +100,7 @@ class FurimaDeckExternalSalesImportService
         }
 
         return DB::transaction(function () use ($user, $marketplace, $parsed): string {
+            app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($user, 0);
             $soldAt = CarbonImmutable::parse((string) $parsed['sold_at'], config('app.timezone'));
             $listing = Listing::query()
                 ->where('user_id', $user->id)
@@ -117,6 +118,7 @@ class FurimaDeckExternalSalesImportService
                 $product = Product::query()->where('user_id', $user->id)->where('internal_sku', $parsed['management_id'])->lockForUpdate()->first();
             }
             if ($product === null) {
+                app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($user);
                 $product = $user->products()->create([
                     'internal_sku' => $parsed['management_id'],
                     'product_name' => $parsed['title'],
@@ -158,6 +160,10 @@ class FurimaDeckExternalSalesImportService
 
     public function import(User $user, UploadedFile $file, string $format): array
     {
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            throw new RuntimeException('無料βではプレビューからCSVを確定してください。');
+        }
+
         $contents = $this->encoding->toUtf8($file);
         $handle = fopen('php://temp', 'r+b');
         if ($handle !== false) {

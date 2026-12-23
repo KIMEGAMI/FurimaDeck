@@ -21,20 +21,13 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
 
-    <body class="font-sans text-cyan-50 antialiased">
-        <div
-            class="flex min-h-screen flex-col items-center pt-6 text-white sm:justify-center sm:pt-0"
-            style="background-image: linear-gradient(rgba(2, 6, 23, 0.28), rgba(2, 6, 23, 0.52)), url('{{ asset('images/bg.png') }}?v={{ time() }}'); background-size: cover; background-position: center; background-attachment: fixed;"
-        >
-            <div>
-                <a href="/" class="text-3xl font-black tracking-[0.22em] text-white drop-shadow-2xl">
-                    FurimaDeck
-                </a>
-            </div>
-
-            <div class="mt-6 w-full overflow-hidden bg-slate-950/45 px-6 py-4 text-white shadow-2xl backdrop-blur-md sm:max-w-md sm:rounded-3xl border border-cyan-300/20">
-                {{ $slot }}
-            </div>
+    <body class="fd-guest-body antialiased">
+        <div class="fd-guest-layout">
+            <aside class="fd-guest-brand">
+                <a href="/" class="fd-brand"><x-fd-brand-mark /> <span>FurimaDeck</span></a>
+                <p>商品・出品・売上・利益を、ひとつの場所で管理。</p>
+            </aside>
+            <main class="fd-guest-panel">{{ $slot }}</main>
         </div>
     </body>
 </html>

@@ -21,8 +21,6 @@ class AuctionItemController extends Controller
 
     private const CSV_MAX_CELL_LENGTH = 1000;
 
-    private const IMAGE_MAX_KILOBYTES = 2048;
-
     private const IMAGE_MAX_COUNT = 10;
 
     private const UNSOLD_DEFAULT_DAYS = 10;
@@ -898,6 +896,17 @@ class AuctionItemController extends Controller
             $uniqueRule->ignore($auctionItem->id);
         }
 
+        $maxImageBytes = (int) config('furimadeck.product_images.max_size_kilobytes') * 1024;
+        if (config('furimadeck_beta.free_beta_enabled', false)) {
+            $maxImageBytes = min($maxImageBytes, (int) config('furimadeck_beta.product_image_max_size_bytes'));
+        }
+        $maxImageKilobytes = (int) ceil($maxImageBytes / 1024);
+        $imageSizeRule = static function ($attribute, $value, $fail) use ($maxImageBytes): void {
+            if ($value instanceof UploadedFile && $value->getSize() > $maxImageBytes) {
+                $fail('画像1枚の容量は上限を超えています。');
+            }
+        };
+
         return $request->validate([
             'management_id' => ['required', 'string', 'max:255', $uniqueRule],
             'title' => ['required', 'string', 'max:255'],
@@ -911,10 +920,10 @@ class AuctionItemController extends Controller
                 'nullable',
                 Rule::exists('categories', 'id')->where(fn ($query) => $query->whereNotNull('parent_id')),
             ],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::IMAGE_MAX_KILOBYTES],
-            'camera_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::IMAGE_MAX_KILOBYTES],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxImageKilobytes, $imageSizeRule],
+            'camera_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxImageKilobytes, $imageSizeRule],
             'images' => ['nullable', 'array', 'max:'.self::IMAGE_MAX_COUNT],
-            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::IMAGE_MAX_KILOBYTES],
+            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxImageKilobytes, $imageSizeRule],
         ], [
             'management_id.unique' => 'この管理IDは既に登録されています。別の管理IDを入力してください。',
             'platform.in' => '出品先を選択してください。',

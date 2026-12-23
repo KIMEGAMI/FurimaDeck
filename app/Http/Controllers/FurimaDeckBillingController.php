@@ -14,6 +14,8 @@ class FurimaDeckBillingController extends Controller
 {
     public function index(Request $request): View
     {
+        abort_if((bool) config('furimadeck_beta.free_beta_enabled', false) && ! $this->canManageExistingContract($request->user()), 404);
+
         $user = $request->user();
         $complimentaryPremium = $user->hasComplimentaryPremiumAccess();
         [$invoices, $invoiceLoadFailed] = $complimentaryPremium
@@ -85,6 +87,8 @@ class FurimaDeckBillingController extends Controller
 
     public function portal(Request $request): RedirectResponse
     {
+        abort_if((bool) config('furimadeck_beta.free_beta_enabled', false) && ! $this->canManageExistingContract($request->user()), 404);
+
         $user = $request->user();
         if ($user->hasComplimentaryPremiumAccess()) {
             return $this->backWithError('このアカウントにはStripe契約がありません。Premium機能は決済不要で利用できます。');
@@ -121,6 +125,11 @@ class FurimaDeckBillingController extends Controller
     public function success(): RedirectResponse
     {
         return redirect()->route('furimadeck-billing.index')->with('success', 'Stripeでの処理を受け付けました。契約状態はWebhook確認後に反映されます。');
+    }
+
+    private function canManageExistingContract(User $user): bool
+    {
+        return $user->hasActiveSubscription() || (is_string($user->stripe_subscription_id) && $user->stripe_subscription_id !== '');
     }
 
     private function ensureCustomer(User $user, string $secret): string

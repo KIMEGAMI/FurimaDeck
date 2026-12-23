@@ -25,32 +25,11 @@
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 </head>
 
-<body class="min-h-screen bg-slate-100">
-    <main class="flex min-h-screen items-center justify-center bg-cover bg-center p-4 lg:bg-none" style="background-image: linear-gradient(rgba(240, 255, 253, 0.78), rgba(240, 255, 253, 0.9)), url('{{ asset('images/furimadeck-hero.png') }}');">
-        <div class="grid min-h-[720px] w-full max-w-7xl grid-cols-1 overflow-hidden rounded-[2rem] bg-white shadow-2xl lg:grid-cols-2">
-            <section class="relative hidden bg-blue-900 lg:block">
-                <img
-                    src="{{ asset('images/furimadeck-hero.png') }}"
-                    alt="FurimaDeck"
-                    class="absolute inset-0 h-full w-full object-cover"
-                >
-                <div class="absolute inset-0 bg-gradient-to-r from-blue-950/40 to-transparent"></div>
-                <div class="absolute left-8 top-8 text-white">
-                    <div class="text-sm font-bold tracking-[0.18em]">FLEA MARKET PROFIT SaaS</div>
-                    <div class="mt-4 h-1 w-24 rounded-full bg-white"></div>
-                </div>
-                <div class="absolute bottom-10 left-8 right-8 text-white">
-                    <h2 class="text-4xl font-black leading-tight">
-                        フリマ販売の収益を、<br>
-                        もっとスマートに。
-                    </h2>
-                    <p class="mt-5 text-sm leading-7 text-blue-50">
-                        画像、管理ID、商品タイトル、コメント、仕入れ値、売値、利益をまとめて管理できます。
-                    </p>
-                </div>
-            </section>
-
-            <section class="flex items-center justify-center px-6 py-10 lg:px-16">
+<body class="fd-auth-body antialiased">
+    <main class="fd-auth-layout">
+        <div class="fd-auth-card">
+            <x-fd-auth-intro />
+            <section class="fd-auth-form-area">
                 <div class="w-full max-w-xl">
                     <div class="mb-8 text-center">
                         <a href="{{ route('home') }}" class="mb-6 inline-flex text-3xl font-black tracking-[0.22em] text-cyan-700">

@@ -48,7 +48,7 @@ return [
         'deletion_retry_backoff_seconds' => [30, 120, 300],
 
         'max_count' => env('FURIMADECK_PRODUCT_IMAGE_MAX_COUNT', 10),
-        'max_size_kilobytes' => env('FURIMADECK_PRODUCT_IMAGE_MAX_SIZE_KILOBYTES', 2048),
+        'max_size_kilobytes' => min(1024, max(1, (int) env('FURIMADECK_PRODUCT_IMAGE_MAX_SIZE_KILOBYTES', 1024))),
         'max_dimension' => env('FURIMADECK_PRODUCT_IMAGE_MAX_DIMENSION', 2000),
         'max_source_pixels' => env('FURIMADECK_PRODUCT_IMAGE_MAX_SOURCE_PIXELS', 40000000),
         'webp_quality' => env('FURIMADECK_PRODUCT_IMAGE_WEBP_QUALITY', 80),
