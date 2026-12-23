@@ -42,6 +42,16 @@ jobs:
           php-version: '8.4'
           extensions: bcmath, ctype, curl, dom, exif, fileinfo, gd, mbstring, openssl, pdo_mysql, pdo_sqlite, sqlite3, tokenizer, xml, zip
           coverage: none
+      - name: Validate cutover shell and embedded PHP (no deployment)
+        run: |
+          set -euo pipefail
+          bash -n scripts/cd/prepare-beta-cutover.sh
+          d="$(mktemp -d)"
+          trap 'rm -f -- "$d/part1.php" "$d/part2.php"; rmdir -- "$d"' EXIT
+          awk -v dir="$d" '/^<\?php$/ {n++; in_php=1} /^PHP$/ {in_php=0; next} in_php {print > (dir "/part" n ".php")}' scripts/cd/prepare-beta-cutover.sh
+          test -s "$d/part1.php" && test -s "$d/part2.php"
+          php -l "$d/part1.php"
+          php -l "$d/part2.php"
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

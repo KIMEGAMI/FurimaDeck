@@ -11,6 +11,11 @@ on:
         options:
           - preflight
           - deploy
+      prepare_beta:
+        description: Explicitly approved initial beta cutover with fresh maintenance backup.
+        required: false
+        type: boolean
+        default: false
       expected_database:
         description: Confirmed FurimaDeck DB name (no credentials).
         required: true
@@ -54,9 +59,13 @@ jobs:
           EXPECTED_DB: ${{ inputs.expected_database }}
           EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
           BACKUP_REFERENCE: ${{ inputs.production_backup_reference }}
+          PREPARE_BETA: ${{ inputs.prepare_beta }}
         run: |
           set -euo pipefail
           [[ "$OPERATION" == preflight || "$OPERATION" == deploy ]]
+          if [[ "$PREPARE_BETA" == true ]]; then
+            [[ "$OPERATION" == deploy && "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ ]]
+          fi
           [[ "$EXPECTED_DB" =~ ^[A-Za-z0-9_]+$ ]]
           if [[ "$OPERATION" == deploy ]]; then
             [[ "$GITHUB_REF" == refs/heads/main ]]
@@ -144,14 +153,19 @@ jobs:
           EXPECTED_DB: ${{ inputs.expected_database }}
           EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
           OPERATION: ${{ inputs.operation }}
+          PREPARE_BETA: ${{ inputs.prepare_beta }}
         run: |
           set -euo pipefail
+          bash -n scripts/cd/prepare-beta-cutover.sh
           printf -v PATH_ARG '%q' "$DEPLOY_PATH"
           printf -v DB_ARG '%q' "$EXPECTED_DB"
           printf -v MODE_ARG '%q' "$OPERATION"
           printf -v CURRENT_ARG '%q' "$EXPECTED_CURRENT_SHA"
+          guard_mode="$OPERATION"
+          if [[ "$PREPARE_BETA" == true ]]; then guard_mode=preflight; fi
+          printf -v GUARD_MODE_ARG '%q' "$guard_mode"
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "set -eu; cd $PATH_ARG; test \"\$(pwd -P)\" = /var/www/furimadeck; export GIT_OPTIONAL_LOCKS=0; test \"\$(git branch --show-current)\" = main; test -z \"\$(git status --porcelain)\"; current=\$(git rev-parse HEAD); printf 'CURRENT_DEPLOYED_SHA=%s\\n' \"\$current\"; if [ $MODE_ARG = deploy ]; then test \"\$current\" = $CURRENT_ARG; fi; /usr/bin/php -f /dev/stdin -- $PATH_ARG $DB_ARG $MODE_ARG" \
+            "set -eu; cd $PATH_ARG; test \"\$(pwd -P)\" = /var/www/furimadeck; export GIT_OPTIONAL_LOCKS=0; test \"\$(git branch --show-current)\" = main; test -z \"\$(git status --porcelain)\"; current=\$(git rev-parse HEAD); printf 'CURRENT_DEPLOYED_SHA=%s\\n' \"\$current\"; if [ $MODE_ARG = deploy ]; then test \"\$current\" = $CURRENT_ARG; fi; /usr/bin/php -f /dev/stdin -- $PATH_ARG $DB_ARG $GUARD_MODE_ARG" \
             < scripts/cd/check-existing-beta-target.php
 
       - name: Deploy over SSH
@@ -165,6 +179,8 @@ jobs:
           MIN_PHP_VERSION: ${{ env.MIN_PHP_VERSION }}
           EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
           EXPECTED_DB: ${{ inputs.expected_database }}
+          BACKUP_REFERENCE: ${{ inputs.production_backup_reference }}
+          PREPARE_BETA: ${{ inputs.prepare_beta }}
         run: |
           set -euo pipefail
           printf -v DEPLOY_PATH_ARG '%q' "$DEPLOY_PATH"
@@ -173,7 +189,11 @@ jobs:
           printf -v EXPECTED_CURRENT_SHA_ARG '%q' "$EXPECTED_CURRENT_SHA"
           printf -v EXPECTED_DB_ARG '%q' "$EXPECTED_DB"
           printf -v TARGET_GUARD_ARG '%q' "$(base64 -w0 scripts/cd/check-existing-beta-target.php)"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $DEPLOY_PATH_ARG $DEPLOY_SHA_ARG $MIN_PHP_VERSION_ARG $EXPECTED_CURRENT_SHA_ARG $EXPECTED_DB_ARG $TARGET_GUARD_ARG" <<'SCRIPT'
+          printf -v CUTOVER_SCRIPT_ARG '%q' "$(base64 -w0 scripts/cd/prepare-beta-cutover.sh)"
+          printf -v BACKUP_REF_ARG '%q' "$BACKUP_REFERENCE"
+          printf -v PREPARE_ARG '%q' "$PREPARE_BETA"
+          printf -v RUN_ID_ARG '%q' "$GITHUB_RUN_ID"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $DEPLOY_PATH_ARG $DEPLOY_SHA_ARG $MIN_PHP_VERSION_ARG $EXPECTED_CURRENT_SHA_ARG $EXPECTED_DB_ARG $TARGET_GUARD_ARG $CUTOVER_SCRIPT_ARG $BACKUP_REF_ARG $PREPARE_ARG $RUN_ID_ARG" <<'SCRIPT'
           set -euo pipefail
 
           DEPLOY_PATH="$1"
@@ -182,6 +202,13 @@ jobs:
           EXPECTED_CURRENT_SHA="$4"
           EXPECTED_DB="$5"
           TARGET_GUARD_B64="$6"
+          CUTOVER_SCRIPT_B64="$7"
+          BACKUP_REFERENCE="$8"
+          PREPARE_BETA="$9"
+          CD_RUN_ID="${10}"
+          if [[ "$PREPARE_BETA" == true ]]; then
+            [[ "$EXPECTED_DB" == furimadeck && "$BACKUP_REFERENCE" =~ ^cd-[0-9]+$ && "$CD_RUN_ID" =~ ^[0-9]+$ ]]
+          fi
           if [[ "$DEPLOY_PATH" != "/var/www/furimadeck" ]]; then
             echo "Refusing to deploy FurimaDeck outside /var/www/furimadeck." >&2
             exit 1
@@ -228,6 +255,9 @@ jobs:
           for writable_path in "$DEPLOY_PATH/vendor" "$DEPLOY_PATH/node_modules" "$DEPLOY_PATH/public/build"; do
             test ! -L "$writable_path"
           done
+          if [[ "$PREPARE_BETA" == true ]]; then
+            printf '%s' "$CUTOVER_SCRIPT_B64" | base64 -d | bash -s -- check "$EXPECTED_CURRENT_SHA" "$BACKUP_REFERENCE" "$CD_RUN_ID" 2>/dev/null
+          fi
           # Enter maintenance before changing the checkout or database.
           # No automatic rollback/reopening on failure: the verified backup is the recovery point.
           sudo -u www-data "$PHP_BIN" artisan down
@@ -235,6 +265,10 @@ jobs:
           trap 'if [[ "$completed" != 1 ]]; then echo "Deployment incomplete; recovery decision required. Do not reopen automatically." >&2; fi' EXIT
           sudo systemctl stop furimadeck-queue.service furimadeck-scheduler.timer
           # Re-check within maintenance before changing code or data.
+          if [[ "$PREPARE_BETA" == true ]]; then
+            printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" preflight
+            printf '%s' "$CUTOVER_SCRIPT_B64" | base64 -d | bash -s -- apply "$EXPECTED_CURRENT_SHA" "$BACKUP_REFERENCE" "$CD_RUN_ID" 2>/dev/null
+          fi
           printf '%s' "$TARGET_GUARD_B64" | base64 -d | "$PHP_BIN" -f /dev/stdin -- "$DEPLOY_PATH" "$EXPECTED_DB" deploy
           git merge --ff-only "$DEPLOY_SHA"
           for writable_path in "$DEPLOY_PATH/vendor" "$DEPLOY_PATH/node_modules" "$DEPLOY_PATH/public/build"; do
