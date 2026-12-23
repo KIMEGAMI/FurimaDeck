@@ -9,12 +9,28 @@
                 <p class="font-bold text-red-700">エラー {{ number_format($batch->failed_rows) }}行</p>
             </div>
         </section>
+        @if ($capacity !== null && $capacity['limit'] !== null)
+            <section class="mt-6 rounded border border-slate-300 bg-white p-5 text-slate-900" aria-live="polite">
+                <p class="font-bold">商品登録枠　{{ number_format($capacity['count']) }} / {{ number_format($capacity['limit']) }}件、残り{{ number_format($capacity['remaining']) }}件</p>
+                @if ($capacity['exceeded'])
+                    <p class="mt-2 font-bold text-red-700">商品登録上限を超えています。CSVの件数を減らして再度プレビューしてください。</p>
+                @endif
+            </section>
+        @endif
         @if($batch->status === 'preview')
             <section class="mt-6 rounded border-2 border-amber-300 bg-amber-50 p-5 shadow">
                 <p class="font-black text-amber-950">この段階では商品一覧に登録されていません。</p>
                 <p class="mt-2 text-sm font-bold leading-6 text-amber-900">内容を確認したあと、全行が有効な場合は下の「確定登録」ボタンを押してください。確定登録が完了すると商品一覧に反映されます。</p>
             </section>
-        @endif        @if($batch->status === 'preview' && $batch->failed_rows === 0)
+        @endif        @if ($capacity !== null && $capacity['limit'] !== null)
+            <section class="mt-6 rounded border border-slate-300 bg-white p-5 text-slate-900" aria-live="polite">
+                <p class="font-bold">商品登録枠　{{ number_format($capacity['count']) }} / {{ number_format($capacity['limit']) }}件、残り{{ number_format($capacity['remaining']) }}件</p>
+                @if ($capacity['exceeded'])
+                    <p class="mt-2 font-bold text-red-700">商品登録上限を超えています。CSVの件数を減らして再度プレビューしてください。</p>
+                @endif
+            </section>
+        @endif
+        @if($batch->status === 'preview' && $batch->failed_rows === 0 && ! ($capacity['exceeded'] ?? false))
             <section class="mt-6 rounded bg-white p-5 shadow">
                 <form method="POST" action="{{ route('products.imports.commit', $batch) }}">
                     @csrf

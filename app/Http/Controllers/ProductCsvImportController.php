@@ -14,7 +14,10 @@ use App\Services\FurimaDeckEntitlements;
 use App\Services\FurimaDeckExternalSalesImportService;
 use App\Services\FurimaDeckRestoreCsvService;
 use App\Services\MarketplaceFeeService;
+use App\Services\ProductCsvFormRows;
 use App\Services\ProductCsvPreviewService;
+use App\Services\ProductInventoryEventService;
+use App\Services\SaleLifecycleService;
 use App\Services\SaleProfitCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -36,9 +39,10 @@ class ProductCsvImportController extends Controller
     {
         $validated = $request->validate([
             'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:'.(int) config('furimadeck.csv_import.max_size_kilobytes')],
+            'csv_format' => ['sometimes', 'in:form'],
         ]);
         try {
-            $preview = $previewService->preview($validated['csv_file']);
+            $preview = $previewService->preview($validated['csv_file'], $request->user(), ($validated['csv_format'] ?? '') === 'form');
         } catch (RuntimeException $exception) {
             return back()
                 ->withInput()
@@ -128,10 +132,46 @@ class ProductCsvImportController extends Controller
     {
         abort_unless($importBatch->user_id === $request->user()->id, 404);
 
+        $capacity = null;
+        if ($importBatch->status === 'preview' && config('furimadeck_beta.free_beta_enabled')) {
+            $additional = $this->previewAdditionalProducts($request->user(), $importBatch);
+            if ($additional !== null) {
+                $capacity = app(FurimaDeckEntitlements::class)->productCapacity($request->user(), $additional);
+            }
+        }
+
         return view('product_imports.show', [
             'batch' => $importBatch,
+            'capacity' => $capacity,
             'rows' => $importBatch->rowResults()->orderBy('row_number')->paginate((int) config('furimadeck.csv_import.preview_rows_per_page')),
         ]);
+    }
+
+    private function previewAdditionalProducts(User $user, ImportBatch $batch): ?int
+    {
+        if ($batch->format === 'furimadeck_product_csv') {
+            return (int) $batch->success_rows;
+        }
+        if ($batch->format !== 'furimadeck_restore_csv' && ! str_starts_with($batch->format, 'furimadeck_external_')) {
+            return null;
+        }
+
+        $ids = $batch->rowResults()->where('is_valid', true)->get()
+            ->pluck('row_json.management_id')->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return 0;
+        }
+        $existing = $user->products()->whereIn('internal_sku', $ids)->pluck('internal_sku');
+        if (str_starts_with($batch->format, 'furimadeck_external_')) {
+            $code = $batch->format === 'furimadeck_external_yahoo_auctions' ? 'yahoo_auctions' : 'mercari';
+            $marketplaceId = Marketplace::query()->where('code', $code)->value('id');
+            if ($marketplaceId !== null) {
+                $existing = $existing->merge($user->listings()->where('marketplace_id', $marketplaceId)
+                    ->whereIn('external_listing_id', $ids)->pluck('external_listing_id'));
+            }
+        }
+
+        return $ids->diff($existing)->count();
     }
 
     public function commit(Request $request, ImportBatch $importBatch, AuditLogger $auditLogger): RedirectResponse
@@ -220,14 +260,33 @@ class ProductCsvImportController extends Controller
                 $batch = ImportBatch::query()->whereKey($importBatch->id)->lockForUpdate()->firstOrFail();
                 abort_unless($batch->user_id === $request->user()->id && $batch->status === 'preview' && $batch->failed_rows === 0, 422);
 
-                app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($request->user(), $rows->count());
+                $lockedUser = $request->user()->newQuery()->lockForUpdate()->findOrFail($request->user()->id);
+                app(FurimaDeckEntitlements::class)->ensureBetaProductCapacity($lockedUser, $rows->count());
                 $createdListings = 0;
                 $createdSales = 0;
                 foreach ($rows as $row) {
                     $values = $row->row_json;
+                    if (($values['__form_csv'] ?? '') === '1' && ($values['category_path'] ?? '') !== '') {
+                        if ((string) app(ProductCsvFormRows::class)->resolveCategory($values['category_path']) !== (string) ($values['category_id'] ?? '')) {
+                            throw new RuntimeException('プレビュー後にカテゴリが変更されました。再度検証してください。');
+                        }
+                    }
                     $values['category_id'] = $this->categoryId($values);
-                    $product = $request->user()->products()->create($this->productValues($values));
-                    if (($values['listed_at'] ?? '') !== '') {
+                    $productValues = $this->productValues($values);
+                    if (($values['__form_csv'] ?? '') === '1') {
+                        $productValues['purchase_info_confirmed'] = ($values['__purchase_unit_cost_supplied'] ?? '0') === '1';
+                        $productValues['quantity_available'] = Product::UNITS_PER_PRODUCT_ID;
+                        $productValues['inventory_status'] = Product::inventoryStatusForQuantity(Product::UNITS_PER_PRODUCT_ID);
+                    }
+                    $product = $request->user()->products()->create($productValues);
+                    if (($values['__form_csv'] ?? '') === '1') {
+                        if (config('furimadeck_beta.free_beta_enabled', false)) {
+                            app(ProductInventoryEventService::class)->recordOpening($product, $request->user(), 'product_csv_import', (int) $product->id, now(), '商品CSV取込による初期在庫登録');
+                        }
+                        [$listingCount, $saleCount] = $this->commitFormListingAndSale($request->user(), $product, $values);
+                        $createdListings += $listingCount;
+                        $createdSales += $saleCount;
+                    } elseif (($values['listed_at'] ?? '') !== '') {
                         $listing = $this->createListingFromCsv($request->user(), $product, $values);
                         $createdListings++;
                         if (($values['sale_state'] ?? 'stock') === 'sold') {
@@ -256,6 +315,43 @@ class ProductCsvImportController extends Controller
         ], $request->ip());
 
         return redirect()->route('products.index')->with('success', $result['created_products'].'件の商品、'.$result['created_listings'].'件の出品、'.$result['created_sales'].'件の売上を登録しました。');
+    }
+
+    /** @param array<string,string> $values @return array{int,int} */
+    private function commitFormListingAndSale(User $user, Product $product, array $values): array
+    {
+        $code = $values['marketplace_code'] ?? '';
+        if ($code === '') {
+            return [0, 0];
+        }
+        $marketplace = Marketplace::query()->where('code', $code)->where('is_active', true)->first();
+        if ($marketplace === null) {
+            throw new RuntimeException('販売先が無効になりました。再度検証してください。');
+        }
+        $sold = ($values['sale_state'] ?? 'stock') === 'sold';
+        $listing = null;
+        $fee = app(MarketplaceFeeService::class);
+        if (($values['listing_price'] ?? '') !== '') {
+            $listing = $user->listings()->create([
+                'product_id' => $product->id, 'marketplace_id' => $marketplace->id,
+                'listing_title' => $product->product_name, 'listing_description' => $product->description_base,
+                'listing_price' => (int) $values['listing_price'], 'listing_quantity' => Product::UNITS_PER_PRODUCT_ID,
+                'expected_fee_rate' => $fee->rate($marketplace), 'status' => 'active',
+                'listed_at' => ($values['listed_at'] ?? '') !== '' ? $values['listed_at'] : null,
+            ]);
+        }
+        if ($sold) {
+            app(SaleLifecycleService::class)->record($user, [
+                'product_id' => $product->id, 'listing_id' => $listing?->id, 'marketplace_id' => $marketplace->id,
+                'quantity' => Product::UNITS_PER_PRODUCT_ID, 'sold_price' => (int) $values['sold_price'],
+                'cost_basis' => (int) $product->purchase_unit_cost,
+                'sold_at' => $values['sold_at'], 'sales_fee_rate' => $fee->rate($marketplace),
+                'sales_fee' => $fee->amount((int) $values['sold_price'], $marketplace),
+                'shipping_fee' => (int) ($values['shipping_fee'] ?? 0),
+            ]);
+        }
+
+        return [$listing === null ? 0 : 1, $sold ? 1 : 0];
     }
 
     /** @param array<string,mixed> $values */

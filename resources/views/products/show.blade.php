@@ -42,5 +42,6 @@
             <a href="{{ route('products.edit', $product) }}" class="rounded-lg bg-cyan-700 px-4 py-3 text-sm font-bold text-white">商品を編集</a>
             <a href="{{ route('products.index') }}" class="rounded-lg border px-4 py-3 text-sm font-bold">商品一覧に戻る</a>
         </nav>
+        @include('products.partials.permanent-deletion')
     </div>
 </x-app-layout>

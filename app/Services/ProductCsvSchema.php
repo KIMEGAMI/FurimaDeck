@@ -4,6 +4,12 @@ namespace App\Services;
 
 final class ProductCsvSchema
 {
+    public const FORM_HEADERS = [
+        'internal_sku', 'product_name', 'condition', 'category_path', 'description_base',
+        'purchase_date', 'purchase_unit_cost', 'purchase_shipping_cost', 'supplier_id',
+        'marketplace_code', 'listed_at', 'listing_price', 'sale_state', 'sold_price', 'sold_at', 'shipping_fee',
+    ];
+
     public const REQUIRED_PRODUCT_HEADERS = [
         'internal_sku',
         'product_name',

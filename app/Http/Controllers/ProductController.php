@@ -8,7 +8,6 @@ use App\Models\Marketplace;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductImage;
-use App\Models\ProductInventoryEvent;
 use App\Models\Sale;
 use App\Services\AuditLogger;
 use App\Services\FurimaDeckEntitlements;
@@ -18,6 +17,7 @@ use App\Services\ProductImageDeletionRecoveryManifest;
 use App\Services\ProductImageProcessor;
 use App\Services\ProductImageStorageException;
 use App\Services\ProductInventoryEventService;
+use App\Services\ProductPermanentDeletionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -217,7 +217,11 @@ class ProductController extends Controller
     {
         $this->ensureOwner($request, $product);
 
-        return view('products.show', ['product' => $product->load(['supplier', 'category'])]);
+        return view('products.show', [
+            'product' => $product->load(['supplier', 'category']),
+            'deletionProtectionReason' => app(ProductPermanentDeletionService::class)->protectionReason($product),
+            'hasSalesToDelete' => $product->sales()->exists(),
+        ]);
     }
 
     public function edit(Request $request, Product $product): View
@@ -226,6 +230,8 @@ class ProductController extends Controller
 
         return view('products.edit', array_merge($this->formData($request, $product), [
             'product' => $product->load(['images', 'attributeValues.categoryAttribute', 'validSales.marketplace']),
+            'deletionProtectionReason' => app(ProductPermanentDeletionService::class)->protectionReason($product),
+            'hasSalesToDelete' => $product->sales()->exists(),
         ]));
     }
 
@@ -330,40 +336,17 @@ class ProductController extends Controller
         return back()->with('success', '在庫状態を更新し、入出庫履歴に記録しました。');
     }
 
-    public function destroy(Request $request, Product $product, AuditLogger $auditLogger, ProductImageDeletionOutbox $deletions): RedirectResponse
+    public function destroy(Request $request, Product $product, ProductPermanentDeletionService $deletion, ProductImageDeletionOutbox $outbox, AuditLogger $auditLogger): RedirectResponse
     {
         $this->ensureOwner($request, $product);
-        $request->validate(['confirm_deletion' => ['accepted']]);
-        if ($this->hasProtectedProductHistory($product)) {
-            return back()->with('error', self::PRODUCT_DELETE_BLOCKED_MESSAGE);
-        }
-
-        $before = $product->getAttributes();
-        $outboxIds = DB::transaction(function () use ($request, $product, $deletions): array {
-            $lockedProduct = Product::query()
-                ->whereKey($product->id)
-                ->where('user_id', $request->user()->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            if ($this->hasProtectedProductHistory($lockedProduct)) {
-                throw ValidationException::withMessages([
-                    'confirm_deletion' => self::PRODUCT_DELETE_BLOCKED_MESSAGE,
-                ]);
-            }
-            $images = $lockedProduct->images()->get();
-            $ids = $deletions->enqueueImages($images, (int) $lockedProduct->user_id);
-            $lockedProduct->delete();
-
-            return $ids;
-        });
-        $cleanup = $deletions->processAndQueueRetries($outboxIds);
-        $auditLogger->log($request->user(), Product::class, $product->id, 'product.deleted', $before, null, $request->ip());
+        $request->validate(['confirm_deletion' => ['accepted'], 'confirm_sales_deletion' => ['sometimes', 'accepted']]);
+        $ids = $deletion->delete($request->user(), $product, $request->boolean('confirm_sales_deletion'));
+        $cleanup = $outbox->processAndQueueRetries($ids);
+        $auditLogger->log($request->user(), Product::class, $product->id, 'product.deleted', null, null, $request->ip());
 
         return redirect()->route('products.index')->with(
             $cleanup['pending'] > 0 ? 'warning' : 'success',
-            $cleanup['pending'] > 0
-                ? '商品を削除しました。残りの画像削除はバックグラウンドで処理します。'
-                : '商品を削除しました。',
+            $cleanup['pending'] > 0 ? '商品を削除しました。残りの画像削除はバックグラウンドで処理します。' : '商品を完全削除しました。',
         );
     }
 
@@ -535,30 +518,6 @@ class ProductController extends Controller
                 ['value_text' => $attribute['value_text'] ?? null],
             );
         }
-    }
-
-    private function hasProtectedProductHistory(Product $product): bool
-    {
-        if (config('furimadeck_beta.free_beta_enabled', false)
-            && ProductInventoryEvent::query()->where('product_id', $product->id)->where('user_id', $product->user_id)->exists()) {
-            return true;
-        }
-
-        if ($product->listings()->exists() || $product->sales()->exists()) {
-            return true;
-        }
-
-        $connection = DB::connection();
-
-        if ($connection->getSchemaBuilder()->hasTable('accounting_entries')
-            && $connection->table('accounting_entries')->where('product_id', $product->id)->exists()) {
-            return true;
-        }
-
-        return $connection->getSchemaBuilder()->hasTable('marketplace_balance_adjustment_allocations')
-            && $connection->table('marketplace_balance_adjustment_allocations')
-                ->where('product_id', $product->id)
-                ->exists();
     }
 
     private function queueUploadedImageCleanup(array $pathsByDisk, int $userId, ProductImageDeletionOutbox $deletions, ProductImageDeletionRecoveryManifest $recoveryManifest): void
