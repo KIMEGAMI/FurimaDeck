@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\EmailVerificationDelivery;
+use App\Services\EmailVerificationSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
@@ -16,7 +16,10 @@ use Illuminate\View\View;
 
 class RegisteredUserController extends Controller
 {
-    public function __construct(private readonly EmailVerificationDelivery $emailVerificationDelivery) {}
+    public function __construct(
+        private readonly EmailVerificationDelivery $emailVerificationDelivery,
+        private readonly EmailVerificationSession $verificationSession,
+    ) {}
 
     public function create(): View
     {
@@ -52,8 +55,7 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        Auth::login($user);
-        $request->session()->regenerate();
+        $this->verificationSession->remember($request, $user);
 
         if (! $this->emailVerificationDelivery->send($user, 'registration')) {
             return $this->redirectToVerificationNoticeWithMailWarning();
@@ -107,21 +109,15 @@ class RegisteredUserController extends Controller
 
     private function handleExistingRegistrationAttempt(Request $request, User $user): RedirectResponse
     {
-        if ($user->hasVerifiedEmail() || ! Hash::check((string) $request->password, $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => 'このメールアドレスは既に登録されています。ログイン画面からログインしてください。',
-            ]);
-        }
-
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        if (! $this->emailVerificationDelivery->send($user, 'repeated_registration')) {
-            return $this->redirectToVerificationNoticeWithMailWarning();
+        if (! $user->hasVerifiedEmail() && Hash::check((string) $request->password, $user->password)) {
+            $this->verificationSession->remember($request, $user);
+            if (! $this->emailVerificationDelivery->send($user, 'repeated_registration')) {
+                return $this->redirectToVerificationNoticeWithMailWarning();
+            }
         }
 
         return redirect()
             ->route('verification.notice')
-            ->with('status', EmailVerificationDelivery::sentStatus());
+            ->with('status', 'verification-link-requested');
     }
 }

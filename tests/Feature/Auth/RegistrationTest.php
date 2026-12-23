@@ -34,7 +34,7 @@ class RegistrationTest extends TestCase
             'privacy_accepted' => '1',
         ]);
 
-        $this->assertAuthenticated();
+        $this->assertGuest();
         $response->assertRedirect(route('verification.notice', absolute: false));
 
         $user = User::where('email', 'test@example.com')->firstOrFail();
@@ -43,7 +43,7 @@ class RegistrationTest extends TestCase
 
         $this
             ->get(route('dashboard'))
-            ->assertRedirect(route('verification.notice', absolute: false));
+            ->assertRedirect(route('login'));
     }
 
     public function test_registration_does_not_fail_when_verification_email_cannot_be_sent(): void
@@ -61,7 +61,7 @@ class RegistrationTest extends TestCase
             'privacy_accepted' => '1',
         ]);
 
-        $this->assertAuthenticated();
+        $this->assertGuest();
         $response
             ->assertRedirect(route('verification.notice', absolute: false))
             ->assertSessionHas('status', 'verification-link-send-failed');
@@ -75,7 +75,7 @@ class RegistrationTest extends TestCase
 
         $this
             ->get(route('dashboard'))
-            ->assertRedirect(route('verification.notice', absolute: false));
+            ->assertRedirect(route('login'));
     }
 
     public function test_registration_does_not_fail_when_verification_notification_throws_unexpected_error(): void
@@ -93,7 +93,7 @@ class RegistrationTest extends TestCase
             'privacy_accepted' => '1',
         ]);
 
-        $this->assertAuthenticated();
+        $this->assertGuest();
         $response
             ->assertRedirect(route('verification.notice', absolute: false))
             ->assertSessionHas('status', 'verification-link-send-failed');
@@ -107,7 +107,7 @@ class RegistrationTest extends TestCase
 
         $this
             ->get(route('dashboard'))
-            ->assertRedirect(route('verification.notice', absolute: false));
+            ->assertRedirect(route('login'));
     }
 
     public function test_unverified_existing_user_can_continue_registration_to_verification_notice(): void
@@ -128,10 +128,10 @@ class RegistrationTest extends TestCase
             'privacy_accepted' => '1',
         ]);
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
         $response
             ->assertRedirect(route('verification.notice', absolute: false))
-            ->assertSessionHas('status', 'verification-link-sent');
+            ->assertSessionHas('status', 'verification-link-requested');
 
         Notification::assertSentTo($user, VerifyEmail::class);
     }
@@ -156,7 +156,7 @@ class RegistrationTest extends TestCase
             'privacy_accepted' => '1',
         ]);
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
         $response
             ->assertRedirect(route('verification.notice', absolute: false))
             ->assertSessionHas('status', 'verification-link-send-failed');
@@ -187,8 +187,8 @@ class RegistrationTest extends TestCase
 
         $this->assertGuest();
         $response
-            ->assertRedirect('/register')
-            ->assertSessionHasErrors('email');
+            ->assertRedirect(route('verification.notice', absolute: false))
+            ->assertSessionHas('status', 'verification-link-requested');
 
         Notification::assertNothingSent();
     }
